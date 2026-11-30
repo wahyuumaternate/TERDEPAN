@@ -24,9 +24,6 @@ yarn-error.log
 /.vscode
 /.zed
 /docs
-<<<<<<< HEAD
-/CLAUDE.md
-=======
 /CLAUDE.md
 /boost.json
->>>>>>> 30ab696395e98fce260117dcf53a0524eba83aeb
+.DS_Store
