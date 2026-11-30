@@ -2,6 +2,7 @@
 
 namespace Modules\Penugasan\Models;
 
+use App\Models\Concerns\SerializesDatesWithOffset;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -11,7 +12,7 @@ use Modules\Penugasan\Database\Factories\PerpanjanganWaktuFactory;
 
 class PerpanjanganWaktu extends Model
 {
-    use HasFactory;
+    use HasFactory, SerializesDatesWithOffset;
 
     protected static function newFactory(): PerpanjanganWaktuFactory
     {

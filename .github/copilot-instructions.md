@@ -1,4 +1,53 @@
 <laravel-boost-guidelines>
+=== .ai/terdepan rules ===
+
+# TERDEPAN Project Conventions
+
+These project rules take precedence over the generic package guidelines where they conflict.
+
+## Structure
+- Features live in nwidart modules under `Modules/` (`Penugasan`, `TerminalData`; `PerjanjianKinerja` is disabled in `modules_statuses.json`). Generate files with `php artisan module:make-* <Name> <Module>`.
+- Performance-management (kinerja) tables live in the `Penugasan` module with the `knj_` prefix, UUID primary keys, and `foreignId` to `users`.
+- Values shared across tables are PHP enums in `Modules/Penugasan/app/Enums` (`RatingEkspektasi`, `AspekBerakhlak`, `Predikat`, `KetepatanWaktu`, `HasilVerifikasi`). Existing status constants on `Penugasan` stay as constants.
+- Business rule thresholds belong in `config('penugasan.kinerja.*')` (`Modules/Penugasan/config/config.php`), never hard-coded.
+
+## Product Documents
+- Requirements: `docs/05-prd_pengembangan_kinerja.md`. Implementation plan: `docs/plan/prd-kinerja/` (one file per epic, `00-ringkasan-dan-fondasi.md` first).
+- The `docs/` folder is gitignored; changes there are not versioned.
+
+## Frontend
+- Module pages use **Bootstrap 5.3 + Bootstrap Icons** (vendored in `public/assets/vendor/bootstrap`), not Tailwind. Follow the Bootstrap markup of sibling views; use `*-subtle` / `*-emphasis` classes so dark mode keeps working.
+- Interactivity uses Alpine.js.
+
+## Database & Time
+- The database is PostgreSQL, including in tests. Model enums as check constraints via `DB::statement` (see existing `knj_penugasan` migrations); change column types with `ALTER COLUMN ... TYPE ... USING`.
+- Application timezone is `Asia/Jayapura` (WIT). Models with dates use `App\Models\Concerns\SerializesDatesWithOffset`, which stores dates in WIT and serializes them as ISO 8601 with offset.
+- Deadlines are date + time; a date without time means 23:59:59 WIT.
+
+## Testing
+- Tests run against the dedicated `terdepan_test` database set in `phpunit.xml`. Never point tests at `terdepan_db`: `RefreshDatabase` wipes it. `tests/Feature/TestDatabaseSafetyTest.php` guards this.
+- Use `Carbon::setTestNow()` for every time-dependent rule.
+- The suite has known pre-existing failures (Auth/Registration, Profile, ExampleTest, Terminal Data permissions). Before finishing, run the full suite and confirm no failures were added compared with that baseline.
+
+## API
+- REST API under `/api/v1` with Sanctum; responses use the `{status, message, data}` envelope of `Api\PenugasanController`. Document endpoints with `@OA` annotations and run `php artisan l5-swagger:generate`.
+- Web and API share the same Form Requests and services.
+
+## Definition of Done
+Every functional requirement is done only when all of these hold:
+1. Behaviour matches the FR and its acceptance criteria in the PRD.
+2. Available on web and API (unless the FR is web-only), sharing Form Requests and services.
+3. Feature tests cover the success path, 403, 422, and edge cases (time boundaries with `Carbon::setTestNow()`); affected test files pass.
+4. Full suite run on `terdepan_test`: no new failures versus the known baseline.
+5. Existing tests affected by the change are updated, not deleted (deleting a test needs the user's approval).
+6. New migrations only (never edit old ones), each with a working `down()`; new models have factories.
+7. Dates follow the WIT rules above; UI follows Bootstrap 5.3 with dark-mode-safe classes.
+8. Swagger annotations updated and regenerated.
+9. `vendor/bin/pint --dirty` is clean.
+10. No new Composer/NPM dependency without the user's approval.
+11. The epic's plan file in `docs/plan/prd-kinerja/` is updated: checklist ticked and an "implementation notes" entry for any deviation; `docs/analysis/aturan-penugasan-&-penilaian.md` updated when a business rule changes.
+
+
 === foundation rules ===
 
 # Laravel Boost Guidelines
@@ -8,12 +57,12 @@ The Laravel Boost guidelines are specifically curated by Laravel maintainers for
 ## Foundational Context
 This application is a Laravel application and its main Laravel ecosystems package & versions are below. You are an expert with them all. Ensure you abide by these specific packages & versions.
 
-- php - 8.3.28
-- laravel/framework (LARAVEL) - v11
+- php - 8.3.29
+- laravel/framework (LARAVEL) - v12
 - laravel/prompts (PROMPTS) - v0
 - laravel/sanctum (SANCTUM) - v4
 - laravel/breeze (BREEZE) - v2
-- laravel/mcp (MCP) - v0
+- laravel/mcp (MCP) - v1
 - laravel/pint (PINT) - v1
 - laravel/sail (SAIL) - v1
 - phpunit/phpunit (PHPUNIT) - v11
@@ -165,14 +214,14 @@ protected function isAccessible(User $user, ?string $path = null): bool
 - If you receive an "Illuminate\Foundation\ViteException: Unable to locate file in Vite manifest" error, you can run `npm run build` or ask the user to run `npm run dev` or `composer run dev`.
 
 
-=== laravel/v11 rules ===
+=== laravel/v12 rules ===
 
-## Laravel 11
+## Laravel 12
 
 - Use the `search-docs` tool to get version specific documentation.
-- Laravel 11 brought a new streamlined file structure which this project now uses.
+- Since Laravel 11, Laravel has a new streamlined file structure which this project uses.
 
-### Laravel 11 Structure
+### Laravel 12 Structure
 - No middleware files in `app/Http/Middleware/`.
 - `bootstrap/app.php` is the file to register middleware, exceptions, and routing files.
 - `bootstrap/providers.php` contains application specific service providers.
@@ -185,12 +234,6 @@ protected function isAccessible(User $user, ?string $path = null): bool
 
 ### Models
 - Casts can and likely should be set in a `casts()` method on a model rather than the `$casts` property. Follow existing conventions from other models.
-
-### New Artisan Commands
-- List Artisan commands using Boost's MCP tool, if available. New commands available in Laravel 11:
-    - `php artisan make:enum`
-    - `php artisan make:class `
-    - `php artisan make:interface `
 
 
 === pint/core rules ===

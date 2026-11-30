@@ -4,10 +4,8 @@
         "copilot"
     ],
     "cloud": true,
-    "guidelines": true,
+    "guidelines": [],
     "mcp": true,
-    "nightwatch": false,
-    "sail": false,
     "skills": [
         "infer-conventions",
         "deploying-to-cloud",

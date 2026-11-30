@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -10,7 +11,18 @@ use Illuminate\Support\Facades\Storage;
 
 class UserProfile extends Model
 {
-    use SoftDeletes;
+    use HasFactory, SoftDeletes;
+
+    /**
+     * Status kepegawaian yang termasuk ASN — hanya mereka yang memiliki SKP,
+     * rating, dan predikat (PRD BR-9). Pegawai Kontrak bukan ASN.
+     */
+    public const STATUS_KEPEGAWAIAN_ASN = ['PNS', 'CPNS', 'PPPK'];
+
+    /**
+     * Status aktif yang masih dinilai kinerjanya setiap bulan.
+     */
+    public const STATUS_AKTIF_DINILAI = ['Aktif', 'Cuti'];
 
     protected $guarded = [];
 

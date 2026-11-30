@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Notifications\ResetPasswordNotification;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -44,6 +45,35 @@ class User extends Authenticatable
     public function sendPasswordResetNotification($token): void
     {
         $this->notify(new ResetPasswordNotification($token));
+    }
+
+    /**
+     * ASN (PNS, CPNS, PPPK) yang memiliki SKP, rating, dan predikat (PRD BR-9).
+     */
+    public function isAsn(): bool
+    {
+        return in_array($this->profile?->status_kepegawaian, UserProfile::STATUS_KEPEGAWAIAN_ASN, true);
+    }
+
+    /**
+     * Pejabat penilai = atasan langsung (PRD BR-7), bukan pemberi tugas.
+     */
+    public function pejabatPenilai(): ?User
+    {
+        return $this->profile?->atasanLangsung;
+    }
+
+    /**
+     * Bawahan langsung berstatus ASN yang masih dinilai setiap bulan.
+     *
+     * @return Builder<User>
+     */
+    public function bawahanAsnLangsung(): Builder
+    {
+        return static::query()->whereHas('profile', fn (Builder $profile) => $profile
+            ->where('atasan_langsung_id', $this->id)
+            ->whereIn('status_kepegawaian', UserProfile::STATUS_KEPEGAWAIAN_ASN)
+            ->whereIn('status_aktif', UserProfile::STATUS_AKTIF_DINILAI));
     }
 
     /**
