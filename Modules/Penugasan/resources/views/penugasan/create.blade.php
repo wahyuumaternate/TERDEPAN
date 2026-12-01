@@ -7,7 +7,7 @@
     $langkahJalurA = [
         1 => ['label' => 'Info Dasar', 'icon' => 'bi-card-text'],
         2 => ['label' => 'Personil', 'icon' => 'bi-people'],
-        3 => ['label' => 'Jadwal & Bobot', 'icon' => 'bi-calendar-week'],
+        3 => ['label' => 'Jadwal & Kinerja', 'icon' => 'bi-calendar-week'],
         4 => ['label' => 'Review', 'icon' => 'bi-check2-circle'],
     ];
 @endphp
@@ -128,6 +128,7 @@
                                             <div class="form-check personil-item px-5 py-2 rounded-2">
                                                 <input class="form-check-input pegawai-checkbox" type="checkbox"
                                                     name="pegawai_ids[]" value="{{ $pegawai->id }}"
+                                                    data-asn="{{ $pegawai->isAsn() ? '1' : '0' }}" data-nama="{{ $pegawai->nama }}"
                                                     id="pegawai{{ $pegawai->id }}"
                                                     {{ (string) $pegawaiIdTerpilih === (string) $pegawai->id ? 'checked' : '' }}>
                                                 <label class="form-check-label w-100" for="pegawai{{ $pegawai->id }}">
@@ -172,41 +173,19 @@
                                     </div>
                                 </div>
 
-                                <!-- Step 3: Jadwal, Prioritas & Bobot -->
+                                <!-- Step 3: Jadwal & Kinerja (PRD FR-2.1 s.d. FR-2.6, FR-2.10) -->
                                 <div class="step-a d-none" data-step="3">
-                                    <h6 class="fw-bold mb-3"><i class="bi bi-calendar-week me-2 text-primary"></i>Jadwal, Prioritas &amp; Bobot</h6>
-                                    <div class="row mb-3">
-                                        <div class="col-md-6">
-                                            <label class="form-label">Tanggal Mulai <span class="text-danger">*</span></label>
-                                            <input type="date" class="form-control" name="tanggal_mulai" value="{{ now()->toDateString() }}" required>
-                                        </div>
-                                        <div class="col-md-6">
-                                            <label class="form-label">Tanggal Selesai <span class="text-danger">*</span></label>
-                                            <input type="date" class="form-control" name="tanggal_selesai" required>
+                                    <h6 class="fw-bold mb-3"><i class="bi bi-calendar-week me-2 text-primary"></i>Jadwal &amp; Kaitan Kinerja</h6>
+                                    @include('penugasan::penugasan.partials.form-jadwal', ['akhiran' => 'A'])
+
+                                    <div class="mb-3">
+                                        <label class="form-label fw-semibold"><i class="bi bi-diagram-3 me-1"></i>Rencana Aksi Penerima</label>
+                                        <div id="rencanaAksiA" class="border rounded-3 p-3 bg-body-tertiary small text-muted">
+                                            Isi tanggal deadline untuk menampilkan rencana aksi penerima pada bulan tersebut.
                                         </div>
                                     </div>
-                                    <div class="row mb-3">
-                                        <div class="col-md-4">
-                                            <label class="form-label">Prioritas <span class="text-danger">*</span></label>
-                                            <select class="form-select" name="prioritas" required>
-                                                <option value="rendah">Rendah</option>
-                                                <option value="sedang" selected>Sedang</option>
-                                                <option value="tinggi">Tinggi</option>
-                                            </select>
-                                        </div>
-                                        <div class="col-md-4">
-                                            <label class="form-label">Satuan</label>
-                                            <input type="text" class="form-control" name="satuan" placeholder="dokumen, laporan, dll">
-                                        </div>
-                                        <div class="col-md-4">
-                                            <label class="form-label">Bobot</label>
-                                            <div class="input-group">
-                                                <input type="number" class="form-control" name="bobot_persen" min="0" max="100" step="0.01">
-                                                <span class="input-group-text">%</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <small class="text-muted d-block mb-3">Bobot boleh dikosongkan — bisa diisi nanti sebelum tugas dinilai.</small>
+
+                                    @include('penugasan::penugasan.partials.form-lampiran-link', ['akhiran' => 'A'])
                                     <div class="d-flex justify-content-between pt-2 border-top">
                                         <button type="button" class="btn btn-outline-secondary px-4" onclick="langkahMundur('a', 3)">
                                             <i class="bi bi-arrow-left me-1"></i>Kembali
@@ -246,7 +225,7 @@
                                 persetujuan atasan yang Anda pilih sebelum bisa dikerjakan.
                             </div>
 
-                            <form action="{{ route('penugasan.store') }}" method="POST">
+                            <form action="{{ route('penugasan.store') }}" method="POST" id="formJalurB">
                                 @csrf
                                 <input type="hidden" name="pegawai_id" value="{{ auth()->id() }}">
 
@@ -284,39 +263,20 @@
                                     <textarea class="form-control" name="alasan_penugasan" rows="2" placeholder="Opsional"></textarea>
                                 </div>
 
-                                <div class="row mb-3">
-                                    <div class="col-md-6">
-                                        <label class="form-label">Tanggal Mulai <span class="text-danger">*</span></label>
-                                        <input type="date" class="form-control" name="tanggal_mulai" value="{{ now()->toDateString() }}" required>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label">Tanggal Selesai <span class="text-danger">*</span></label>
-                                        <input type="date" class="form-control" name="tanggal_selesai" required>
-                                    </div>
-                                </div>
+                                @include('penugasan::penugasan.partials.form-jadwal', ['akhiran' => 'B'])
 
-                                <div class="row mb-1">
-                                    <div class="col-md-4">
-                                        <label class="form-label">Prioritas <span class="text-danger">*</span></label>
-                                        <select class="form-select" name="prioritas" required>
-                                            <option value="rendah">Rendah</option>
-                                            <option value="sedang" selected>Sedang</option>
-                                            <option value="tinggi">Tinggi</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label">Satuan</label>
-                                        <input type="text" class="form-control" name="satuan" placeholder="dokumen, laporan, dll">
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label">Bobot</label>
-                                        <div class="input-group">
-                                            <input type="number" class="form-control" name="bobot_persen" min="0" max="100" step="0.01">
-                                            <span class="input-group-text">%</span>
+                                @if (auth()->user()->isAsn())
+                                    <div class="mb-3">
+                                        <label class="form-label fw-semibold"><i class="bi bi-diagram-3 me-1"></i>Rencana Aksi Anda</label>
+                                        <div id="rencanaAksiB" class="border rounded-3 p-3 bg-body-tertiary small text-muted"
+                                            data-pegawai-id="{{ auth()->id() }}" data-nama="{{ auth()->user()->nama }}">
+                                            Isi tanggal deadline untuk menampilkan rencana aksi Anda pada bulan tersebut.
                                         </div>
+                                        <small class="text-muted">Atasan dapat mengubah kaitan ini saat menyetujui.</small>
                                     </div>
-                                </div>
-                                <small class="text-muted d-block mb-4">Atasan bisa mengubah prioritas saat menyetujui tugas. Bobot boleh dikosongkan — dapat diisi nanti oleh atasan sebelum tugas dinilai.</small>
+                                @endif
+
+                                @include('penugasan::penugasan.partials.form-lampiran-link', ['akhiran' => 'B'])
 
                                 <div class="d-flex justify-content-end">
                                     <button type="submit" class="btn btn-success"><i class="bi bi-send me-1"></i>Ajukan Tugas</button>
@@ -515,22 +475,25 @@
 
             function isiReviewA() {
                 const form = document.getElementById('formJalurA');
-                const namaTugas = form.nama_tugas.value;
+                const namaTugas = escapeHtml(form.nama_tugas.value);
                 const jenis = form.jenis.value === 'pokok' ? 'Tugas Pokok' : 'Tugas Tambahan';
                 const jumlahPegawai = document.querySelectorAll('.pegawai-checkbox:checked').length;
                 const mulai = formatTanggalReview(form.tanggal_mulai.value);
-                const selesai = formatTanggalReview(form.tanggal_selesai.value);
-                const prioritas = form.prioritas.value;
-                const bobot = form.bobot_persen.value || '(belum diisi)';
+                const selesai = formatTanggalReview(form.tanggal_selesai.value) + ', ' + (form.jam_selesai.value || '23:59').replace(':', '.') + ' WIT';
+                const kaitan = [...document.querySelectorAll('#rencanaAksiA select')].map(sel => {
+                    const opsi = sel.options[sel.selectedIndex];
+                    return `<li>${escapeHtml(sel.dataset.nama)}: ${sel.value ? escapeHtml(opsi.textContent) : '<span class="text-muted">dipilih penerima saat menerima</span>'}</li>`;
+                }).join('');
+                const jumlahLampiran = document.querySelectorAll('#lampiranA .lampiran-baris').length;
 
                 document.getElementById('reviewA').innerHTML = `
                     <div class="row g-3">
                         <div class="col-sm-6"><small class="text-muted d-block">Nama Tugas</small><strong>${namaTugas}</strong></div>
                         <div class="col-sm-6"><small class="text-muted d-block">Jenis</small><strong>${jenis}</strong></div>
                         <div class="col-sm-6"><small class="text-muted d-block">Jumlah Pegawai</small><strong>${jumlahPegawai} orang</strong></div>
-                        <div class="col-sm-6"><small class="text-muted d-block">Prioritas</small><strong>${prioritas}</strong></div>
                         <div class="col-sm-6"><small class="text-muted d-block">Jadwal</small><strong>${mulai} s.d. ${selesai}</strong></div>
-                        <div class="col-sm-6"><small class="text-muted d-block">Bobot</small><strong>${bobot}${bobot !== '(belum diisi)' ? '%' : ''}</strong></div>
+                        <div class="col-sm-6"><small class="text-muted d-block">Lampiran referensi</small><strong>${jumlahLampiran} link</strong></div>
+                        ${kaitan ? `<div class="col-12"><small class="text-muted d-block">Rencana aksi</small><ul class="mb-0 ps-3">${kaitan}</ul></div>` : ''}
                     </div>
                 `;
             }
@@ -549,6 +512,7 @@
                     } else {
                         grupOptions.classList.add('d-none');
                     }
+                    muatRencanaAksiA();
                 });
             });
 
@@ -576,32 +540,124 @@
                 }
             });
 
-            // Input type="number" masih meloloskan karakter huruf seperti "e"/"E" (notasi ilmiah) di
-            // beberapa browser, dan atribut max="100" tidak ditegakkan otomatis — bersihkan tiap ketikan
-            // supaya cuma angka & satu titik desimal yang tersisa, lalu pangkas ke maksimal 100.
-            document.querySelectorAll('input[name="bobot_persen"]').forEach(input => {
-                input.addEventListener('input', function() {
-                    let value = this.value.replace(/[^0-9.]/g, '');
-                    const bagian = value.split('.');
-                    if (bagian.length > 2) {
-                        value = bagian[0] + '.' + bagian.slice(1).join('');
-                    }
-                    if (value !== '' && Number(value) > 100) {
-                        value = '100';
-                    }
-                    this.value = value;
-                });
-            });
-
             document.querySelectorAll('input[name="tanggal_selesai"]').forEach(input => {
                 input.addEventListener('change', function() {
                     const mulai = this.closest('form').querySelector('input[name="tanggal_mulai"]').value;
                     if (mulai && this.value < mulai) {
-                        Swal.fire('Perhatian', 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai', 'warning');
+                        Swal.fire('Perhatian', 'Tanggal deadline tidak boleh lebih awal dari tanggal mulai', 'warning');
                         this.value = '';
                     }
                 });
             });
+
+            function escapeHtml(teks) {
+                const div = document.createElement('div');
+                div.textContent = teks ?? '';
+                return div.innerHTML;
+            }
+
+            const URL_RENCANA_AKSI = @json(route('kinerja.pegawai.rencana-aksi', '__ID__'));
+
+            /**
+             * Render pilihan rencana aksi per penerima (FR-2.2 s.d. FR-2.6): tugas pokok -> RHK utama,
+             * tugas tambahan -> RHK tambahan (kosong = Tugas Lain-lain), non-ASN tidak perlu RHK.
+             */
+            async function muatRencanaAksi(container, form, penerima, namaField) {
+                if (!container) {
+                    return;
+                }
+                const tanggal = form.tanggal_selesai.value;
+                const jenis = form.jenis.value;
+                if (!tanggal || penerima.length === 0) {
+                    container.innerHTML = 'Pilih penerima dan isi tanggal deadline untuk menampilkan rencana aksi pada bulan tersebut.';
+                    return;
+                }
+                const [tahun, bulan] = tanggal.split('-').map(Number);
+                const namaBulan = new Date(tahun, bulan - 1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+                container.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Memuat rencana aksi...';
+
+                const baris = await Promise.all(penerima.map(async p => {
+                    if (!p.asn) {
+                        return `<div class="mb-2"><strong>${escapeHtml(p.nama)}</strong>: <span class="text-muted">bukan ASN, tidak memerlukan RHK.</span></div>`;
+                    }
+                    let daftar = [];
+                    try {
+                        const res = await fetch(URL_RENCANA_AKSI.replace('__ID__', p.id) + `?tahun=${tahun}&bulan=${bulan}`, { headers: { 'Accept': 'application/json' } });
+                        daftar = res.ok ? (await res.json()).data : [];
+                    } catch (e) {
+                        daftar = [];
+                    }
+                    daftar = daftar.filter(ra => ra.rhk.jenis === (jenis === 'pokok' ? 'utama' : 'tambahan'));
+
+                    if (daftar.length === 0) {
+                        const pesan = jenis === 'pokok'
+                            ? `belum ada rencana aksi RHK utama di ${namaBulan} (SKP harus sudah sesuai e-Kinerja). Penerima wajib mengaitkannya sebelum menerima tugas.`
+                            : `tidak ada RHK tambahan di ${namaBulan}, tugas masuk kategori <strong>Tugas Lain-lain</strong>.`;
+                        return `<div class="mb-2"><strong>${escapeHtml(p.nama)}</strong>: <span class="text-muted">${pesan}</span></div>`;
+                    }
+
+                    const grup = {};
+                    daftar.forEach(ra => {
+                        const kunci = ra.rhk.id;
+                        grup[kunci] ??= { label: (ra.rhk.jenis === 'tambahan' ? 'RHK Tambahan' : 'RHK ' + ra.rhk.urutan) + ' — ' + ra.rhk.teks_rhk, item: [] };
+                        grup[kunci].item.push(ra);
+                    });
+                    const opsi = Object.values(grup).map(g => `<optgroup label="${escapeHtml(g.label.substring(0, 90))}">` +
+                        g.item.map(ra => `<option value="${ra.id}">${escapeHtml(ra.uraian)}</option>`).join('') + '</optgroup>').join('');
+                    const nama = typeof namaField === 'function' ? namaField(p) : namaField;
+                    const kosong = jenis === 'pokok' ? '— Biarkan penerima memilih saat menerima —' : '— Tugas Lain-lain (tanpa RHK) —';
+
+                    return `<div class="mb-2"><label class="form-label small fw-semibold mb-1">${escapeHtml(p.nama)}</label>
+                        <select class="form-select form-select-sm" name="${nama}" data-nama="${escapeHtml(p.nama)}"><option value="">${kosong}</option>${opsi}</select></div>`;
+                }));
+
+                container.classList.remove('text-muted');
+                container.innerHTML = `<div class="text-muted mb-2">Rencana aksi bulan ${namaBulan}:</div>` + baris.join('');
+            }
+
+            function muatRencanaAksiA() {
+                const form = document.getElementById('formJalurA');
+                if (!form) {
+                    return;
+                }
+                const checked = [...document.querySelectorAll('.pegawai-checkbox:checked')];
+                const penerima = checked.map(c => ({ id: c.value, nama: c.dataset.nama, asn: c.dataset.asn === '1' }));
+                muatRencanaAksi(document.getElementById('rencanaAksiA'), form, penerima,
+                    checked.length > 1 ? p => `rencana_aksi_ids[${p.id}]` : 'rencana_aksi_id');
+            }
+
+            function muatRencanaAksiB() {
+                const form = document.getElementById('formJalurB');
+                const container = document.getElementById('rencanaAksiB');
+                if (!form || !container) {
+                    return;
+                }
+                muatRencanaAksi(container, form, [{ id: container.dataset.pegawaiId, nama: container.dataset.nama, asn: true }], 'rencana_aksi_id');
+            }
+
+            ['formJalurA', 'formJalurB'].forEach(id => {
+                const form = document.getElementById(id);
+                if (!form) {
+                    return;
+                }
+                const muat = id === 'formJalurA' ? muatRencanaAksiA : muatRencanaAksiB;
+                form.tanggal_selesai.addEventListener('change', muat);
+                form.jenis.addEventListener('change', muat);
+            });
+
+            let nomorLampiran = 0;
+
+            function tambahLampiranLink(akhiran) {
+                const i = nomorLampiran++;
+                const wadah = document.getElementById('lampiran' + akhiran);
+                wadah.insertAdjacentHTML('beforeend', `
+                    <div class="row g-2 mb-2 lampiran-baris">
+                        <input type="hidden" name="lampiran[${i}][jenis]" value="link">
+                        <div class="col-md-4"><input type="text" class="form-control form-control-sm" name="lampiran[${i}][judul]" placeholder="Judul, mis. Template laporan" maxlength="255" required></div>
+                        <div class="col"><input type="url" class="form-control form-control-sm" name="lampiran[${i}][url]" placeholder="https://..." required></div>
+                        <div class="col-auto"><button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest('.lampiran-baris').remove()" title="Hapus"><i class="bi bi-x-lg"></i></button></div>
+                    </div>`);
+            }
         </script>
     @endpush
 @endsection

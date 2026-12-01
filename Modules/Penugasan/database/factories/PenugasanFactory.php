@@ -5,6 +5,7 @@ namespace Modules\Penugasan\Database\Factories;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Modules\Penugasan\Models\Penugasan;
+use Modules\Penugasan\Models\RencanaAksi;
 
 /**
  * @extends Factory<Penugasan>
@@ -15,15 +16,14 @@ class PenugasanFactory extends Factory
 
     public function definition(): array
     {
-        $tanggalMulai = fake()->dateTimeBetween('-1 month', 'now');
-        $tanggalSelesai = (clone $tanggalMulai)->modify('+'.fake()->numberBetween(7, 30).' days');
+        $tanggalMulai = now()->subDays(fake()->numberBetween(0, 30))->startOfDay();
+        $tanggalSelesai = $tanggalMulai->copy()->addDays(fake()->numberBetween(7, 30))->setTime(23, 59, 59);
 
         return [
             'pegawai_id' => User::factory(),
             'pemberi_tugas_id' => User::factory(),
             'is_mandiri' => false,
             'jenis' => fake()->randomElement(Penugasan::JENISES),
-            'prioritas' => fake()->randomElement(Penugasan::PRIORITASES),
             'nama_tugas' => ucfirst(fake()->sentence(4)),
             'deskripsi' => fake()->paragraph(),
             'alasan_penugasan' => fake()->sentence(),
@@ -32,7 +32,6 @@ class PenugasanFactory extends Factory
             'deadline_terbaru' => $tanggalSelesai,
             'target_value' => fake()->randomElement([null, 1, 5, 10]),
             'satuan' => fake()->randomElement([null, 'dokumen', 'laporan', 'kegiatan']),
-            'bobot_persen' => fake()->numberBetween(10, 30),
             'progress_persen' => 0,
             'status' => Penugasan::STATUS_PENDING,
         ];
@@ -138,6 +137,16 @@ class PenugasanFactory extends Factory
                 'validated_at' => now()->subDays(2),
             ];
         });
+    }
+
+    /**
+     * Dikaitkan ke rencana aksi penerima (PRD FR-2.2).
+     */
+    public function untukRencanaAksi(RencanaAksi $rencanaAksi): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'rencana_aksi_id' => $rencanaAksi->id,
+        ]);
     }
 
     /**

@@ -97,6 +97,12 @@ Route::middleware(['auth', 'must_change_password'])->prefix('penugasan')->name('
     Route::post('/{id}/upload-bukti', [PenugasanController::class, 'uploadBukti'])->name('upload-bukti');
     Route::delete('/{id}/upload-bukti/{fileId}', [PenugasanController::class, 'hapusBukti'])->name('hapus-bukti');
     Route::post('/{id}/update-progress', [PenugasanController::class, 'updateProgress'])->name('update-progress');
+
+    // E2 — kaitan rencana aksi (FR-2.6) dan lampiran referensi (FR-2.10)
+    Route::post('/{id}/rencana-aksi', [PenugasanController::class, 'kaitkanRencanaAksi'])->name('kaitkan-rencana-aksi');
+    Route::post('/{id}/lampiran', [PenugasanController::class, 'tambahLampiran'])->name('lampiran.store');
+    Route::delete('/{id}/lampiran/{lampiran}', [PenugasanController::class, 'hapusLampiran'])->name('lampiran.destroy');
+    Route::get('/{id}/lampiran/{lampiran}/unduh', [PenugasanController::class, 'bukaLampiran'])->name('lampiran.unduh');
 });
 
 /*

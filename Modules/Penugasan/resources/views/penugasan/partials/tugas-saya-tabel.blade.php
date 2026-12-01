@@ -1,8 +1,10 @@
 @php
-    $prioritasBadgeMap = [
-        'rendah' => 'bg-secondary',
-        'sedang' => 'bg-info text-dark',
-        'tinggi' => 'bg-danger',
+    $warnaKategori = [
+        'rhk_utama' => 'bg-primary-subtle text-primary-emphasis',
+        'rhk_tambahan' => 'bg-info-subtle text-info-emphasis',
+        'lain_lain' => 'bg-secondary-subtle text-secondary-emphasis',
+        'non_asn' => 'bg-secondary-subtle text-secondary-emphasis',
+        'belum_terkait' => 'bg-warning-subtle text-warning-emphasis',
     ];
 
     /**
@@ -59,7 +61,7 @@
                 <th>Nama Tugas</th>
                 <th>{{ $tab === 'diberikan' ? 'Pegawai' : 'Pemberi Tugas' }}</th>
                 <th>Deadline</th>
-                <th>Prioritas</th>
+                <th>Kaitan Kinerja</th>
                 <th class="text-center">Status</th>
                 <th class="text-center">Progress</th>
                 <th class="text-center">Aksi</th>
@@ -98,15 +100,21 @@
                         {{ $tab === 'diberikan' ? ($tugas->pegawai->nama ?? '-') : ($tugas->pemberiTugas->nama ?? 'Mandiri') }}
                     </td>
                     <td>
-                        <small>{{ optional($tugas->deadline_terbaru)->format('d M Y') }}</small>
-                        @if ($tugas->deadline_terbaru && $tugas->tanggal_selesai && ! $tugas->deadline_terbaru->isSameDay($tugas->tanggal_selesai))
+                        <small class="text-nowrap">{{ $tugas->deadlineLabel() }}</small>
+                        @if ($tugas->deadline_terbaru && $tugas->tanggal_selesai && ! $tugas->deadline_terbaru->equalTo($tugas->tanggal_selesai))
                             <br><span class="badge bg-warning bg-opacity-25 text-warning-emphasis">Diperbarui</span>
                         @endif
                     </td>
                     <td>
-                        <span class="badge {{ $prioritasBadgeMap[$tugas->prioritas] ?? 'bg-secondary' }}">
-                            {{ ucfirst($tugas->prioritas) }}
-                        </span>
+                        <span class="badge {{ $warnaKategori[$tugas->kategoriKinerja()] ?? 'bg-secondary' }}">{{ $tugas->kategoriKinerjaLabel() }}</span>
+                        @if ($tugas->rencanaAksi)
+                            <div class="small text-muted mt-1" title="{{ $tugas->rencanaAksi->uraian }}">{{ Str::limit($tugas->rencanaAksi->uraian, 50) }}</div>
+                        @endif
+                        @if ($tugas->ketepatan_waktu)
+                            <div class="mt-1">
+                                <span class="badge {{ $tugas->ketepatan_waktu->value === 'terlambat' ? 'bg-danger-subtle text-danger-emphasis' : 'bg-success-subtle text-success-emphasis' }}">{{ $tugas->ketepatan_waktu->label() }}</span>
+                            </div>
+                        @endif
                     </td>
                     <td class="text-center">
                         <span class="badge {{ $warnaStatus($tugas->status, $tugas->realisasi_persen) }}">

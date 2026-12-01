@@ -39,9 +39,9 @@ class PerpanjanganWaktu extends Model
     ];
 
     protected $casts = [
-        'deadline_lama' => 'date',
-        'deadline_diminta' => 'date',
-        'deadline_disetujui' => 'date',
+        'deadline_lama' => 'datetime',
+        'deadline_diminta' => 'datetime',
+        'deadline_disetujui' => 'datetime',
         'ke_berapa' => 'integer',
     ];
 

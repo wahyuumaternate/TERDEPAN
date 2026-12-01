@@ -75,8 +75,7 @@ class PenugasanPolicy
 
     /**
      * Determine if user can update penugasan
-     * Pemberi tugas bisa edit selama Pending atau Proses (aturan E10 mengizinkan
-     * perubahan prioritas di kedua status ini, lewat endpoint update yang sama).
+     * Pemberi tugas bisa edit selama Pending atau Proses.
      * Untuk tugas mandiri yang Ditolak, pegawai pemiliknya sendiri juga boleh edit
      * (aturan E3: ubah lalu ajukan ulang).
      */
@@ -221,5 +220,28 @@ class PenugasanPolicy
     public function putuskanPerpanjangan(User $user, Penugasan $tugas): bool
     {
         return $user->id === $tugas->pemberi_tugas_id;
+    }
+
+    /**
+     * Pemberi tugas (atau pegawai pada tugas mandiri) mengelola lampiran referensi
+     * selama tugas belum Selesai/Ditolak (FR-2.10).
+     */
+    public function kelolaLampiran(User $user, Penugasan $tugas): bool
+    {
+        $pemilik = $user->id === $tugas->pemberi_tugas_id
+            || ($tugas->is_mandiri && $user->id === $tugas->pegawai_id);
+
+        return $pemilik && ! in_array($tugas->status, [Penugasan::STATUS_SELESAI, Penugasan::STATUS_DITOLAK], true);
+    }
+
+    /**
+     * Penerima ASN mengaitkan/memilih ulang rencana aksinya sendiri selama tugas berjalan
+     * (FR-2.6, plan E2 §3.4). Tugas Selesai dikunci sampai direvisi.
+     */
+    public function kaitkanRencanaAksi(User $user, Penugasan $tugas): bool
+    {
+        return $user->id === $tugas->pegawai_id
+            && $user->isAsn()
+            && in_array($tugas->status, [Penugasan::STATUS_PENDING, Penugasan::STATUS_PROSES, Penugasan::STATUS_REVISI, Penugasan::STATUS_TERLAMBAT], true);
     }
 }

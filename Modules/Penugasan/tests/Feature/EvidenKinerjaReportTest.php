@@ -76,7 +76,7 @@ class EvidenKinerjaReportTest extends TestCase
 
         $tugas = Penugasan::create([
             'pegawai_id' => $pegawai->id, 'pemberi_tugas_id' => $atasan->id, 'is_mandiri' => false,
-            'jenis' => 'tambahan', 'prioritas' => 'sedang', 'nama_tugas' => 'Tugas Uji Laporan',
+            'jenis' => 'tambahan', 'nama_tugas' => 'Tugas Uji Laporan',
             'deskripsi' => 'x', 'tanggal_mulai' => now(), 'tanggal_selesai' => now()->addDays(3), 'status' => 'proses',
         ]);
 
@@ -96,7 +96,7 @@ class EvidenKinerjaReportTest extends TestCase
 
         $tugas = Penugasan::create([
             'pegawai_id' => $pegawai->id, 'pemberi_tugas_id' => $atasan->id, 'is_mandiri' => false,
-            'jenis' => 'tambahan', 'prioritas' => 'sedang', 'nama_tugas' => 'Tugas Uji Foto',
+            'jenis' => 'tambahan', 'nama_tugas' => 'Tugas Uji Foto',
             'deskripsi' => 'x', 'tanggal_mulai' => now(), 'tanggal_selesai' => now()->addDays(3), 'status' => 'proses',
         ]);
 
@@ -132,7 +132,7 @@ class EvidenKinerjaReportTest extends TestCase
 
         $tugas = Penugasan::create([
             'pegawai_id' => $pegawai->id, 'pemberi_tugas_id' => $atasan->id, 'is_mandiri' => false,
-            'jenis' => 'tambahan', 'prioritas' => 'sedang', 'nama_tugas' => 'Tugas Uji Atasan',
+            'jenis' => 'tambahan', 'nama_tugas' => 'Tugas Uji Atasan',
             'deskripsi' => 'x', 'tanggal_mulai' => now(), 'tanggal_selesai' => now()->addDays(3), 'status' => 'proses',
         ]);
         $this->lampirkanEviden($tugas, $pegawai, 'jpg');

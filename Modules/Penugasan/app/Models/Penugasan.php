@@ -4,6 +4,7 @@ namespace Modules\Penugasan\Models;
 
 use App\Models\Concerns\SerializesDatesWithOffset;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 use Modules\Penugasan\Database\Factories\PenugasanFactory;
+use Modules\Penugasan\Enums\KetepatanWaktu;
 
 class Penugasan extends Model
 {
@@ -39,7 +41,7 @@ class Penugasan extends Model
         'mode_grup',
         'is_koordinator',
         'jenis',
-        'prioritas',
+        'rencana_aksi_id',
         'nama_tugas',
         'deskripsi',
         'alasan_penugasan',
@@ -49,7 +51,6 @@ class Penugasan extends Model
         'tanggal_diselesaikan',
         'target_value',
         'satuan',
-        'bobot_persen',
         'progress_persen',
         'realisasi_persen',
         'nilai_awal',
@@ -65,12 +66,20 @@ class Penugasan extends Model
         'validated_at',
         'diterima_at',
         'deadline_reminder_sent_at',
+        'ketepatan_waktu',
+        'menit_terlambat',
+        'hari_terlambat',
+        'diajukan_selesai_pertama_at',
     ];
 
     protected $casts = [
         'tanggal_mulai' => 'date',
-        'tanggal_selesai' => 'date',
-        'deadline_terbaru' => 'date',
+        'tanggal_selesai' => 'datetime',
+        'deadline_terbaru' => 'datetime',
+        'ketepatan_waktu' => KetepatanWaktu::class,
+        'menit_terlambat' => 'integer',
+        'hari_terlambat' => 'integer',
+        'diajukan_selesai_pertama_at' => 'datetime',
         'tanggal_diselesaikan' => 'datetime',
         'validated_at' => 'datetime',
         'diterima_at' => 'datetime',
@@ -141,18 +150,16 @@ class Penugasan extends Model
      */
     public const MASA_TENGGANG_PENOLAKAN_JAM = 24;
 
-    // Prioritas constants
-    public const PRIORITAS_RENDAH = 'rendah';
+    // Kategori kinerja (PRD FR-2.2 s.d. FR-2.5)
+    public const KATEGORI_RHK_UTAMA = 'rhk_utama';
 
-    public const PRIORITAS_SEDANG = 'sedang';
+    public const KATEGORI_RHK_TAMBAHAN = 'rhk_tambahan';
 
-    public const PRIORITAS_TINGGI = 'tinggi';
+    public const KATEGORI_LAIN_LAIN = 'lain_lain';
 
-    public const PRIORITASES = [
-        self::PRIORITAS_RENDAH,
-        self::PRIORITAS_SEDANG,
-        self::PRIORITAS_TINGGI,
-    ];
+    public const KATEGORI_NON_ASN = 'non_asn';
+
+    public const KATEGORI_BELUM_TERKAIT = 'belum_terkait';
 
     // Mode grup constants (penugasan multi-pegawai)
     public const MODE_GRUP_KOLEKTIF = 'kolektif';
@@ -234,6 +241,106 @@ class Penugasan extends Model
     public function perpanjanganWaktu(): HasMany
     {
         return $this->hasMany(PerpanjanganWaktu::class, 'penugasan_id');
+    }
+
+    /**
+     * Rencana aksi penerima yang menjadi kaitan tugas ini (FR-2.2).
+     */
+    public function rencanaAksi(): BelongsTo
+    {
+        return $this->belongsTo(RencanaAksi::class, 'rencana_aksi_id');
+    }
+
+    /**
+     * Lampiran referensi dari pemberi tugas (FR-2.10).
+     */
+    public function lampiran(): HasMany
+    {
+        return $this->hasMany(PenugasanLampiran::class, 'penugasan_id')->oldest();
+    }
+
+    /**
+     * Kategori kinerja tugas: RHK utama, RHK tambahan, Tugas Lain-lain (tambahan tanpa RHK
+     * tambahan), non-ASN (Kontrak), atau belum terkait (tugas pokok ASN yang belum dipilih
+     * rencana aksinya).
+     */
+    public function kategoriKinerja(): string
+    {
+        if ($this->rencana_aksi_id !== null) {
+            return $this->rencanaAksi?->rhk?->jenis === Rhk::JENIS_TAMBAHAN
+                ? self::KATEGORI_RHK_TAMBAHAN
+                : self::KATEGORI_RHK_UTAMA;
+        }
+
+        if (! $this->pegawai?->isAsn()) {
+            return self::KATEGORI_NON_ASN;
+        }
+
+        return $this->jenis === self::JENIS_TAMBAHAN ? self::KATEGORI_LAIN_LAIN : self::KATEGORI_BELUM_TERKAIT;
+    }
+
+    public function kategoriKinerjaLabel(): string
+    {
+        return match ($this->kategoriKinerja()) {
+            self::KATEGORI_RHK_UTAMA => 'RHK Utama',
+            self::KATEGORI_RHK_TAMBAHAN => 'RHK Tambahan',
+            self::KATEGORI_LAIN_LAIN => 'Tugas Lain-lain',
+            self::KATEGORI_NON_ASN => 'Non-ASN (tanpa RHK)',
+            default => 'Belum dikaitkan ke rencana aksi',
+        };
+    }
+
+    /**
+     * Tugas pokok ASN wajib terkait rencana aksi sebelum bisa diterima (FR-2.2, FR-2.3).
+     */
+    public function wajibRencanaAksi(): bool
+    {
+        return $this->jenis === self::JENIS_POKOK && (bool) $this->pegawai?->isAsn();
+    }
+
+    /**
+     * Rencana aksi yang terkait tidak lagi berada di bulan deadline terbaru (mis. setelah
+     * perpanjangan ke bulan lain) — pegawai perlu memilih ulang (plan E2 §3.4).
+     */
+    public function rencanaAksiTidakSesuaiBulanDeadline(): bool
+    {
+        $deadline = $this->deadline_terbaru ?? $this->tanggal_selesai;
+
+        return $this->rencanaAksi !== null && $deadline !== null
+            && ($this->rencanaAksi->tahun !== $deadline->year || $this->rencanaAksi->bulan !== $deadline->month);
+    }
+
+    /**
+     * Deadline untuk tampilan (FR-2.1b): "10 Des 2026, 14.00 WIT", detik tidak ditampilkan.
+     */
+    public function deadlineLabel(): string
+    {
+        return self::formatDeadline($this->deadline_terbaru ?? $this->tanggal_selesai);
+    }
+
+    public static function formatDeadline(?CarbonInterface $deadline): string
+    {
+        if ($deadline === null) {
+            return '-';
+        }
+
+        return $deadline->copy()->timezone(config('app.timezone'))->locale('id')->translatedFormat('j M Y, H.i').' WIT';
+    }
+
+    /**
+     * Lama keterlambatan untuk tampilan: menit, jam, atau hari (BR-2).
+     */
+    public function lamaTerlambatLabel(): ?string
+    {
+        if ($this->ketepatan_waktu !== KetepatanWaktu::Terlambat || $this->menit_terlambat === null) {
+            return null;
+        }
+
+        return match (true) {
+            $this->menit_terlambat < 60 => "{$this->menit_terlambat} menit",
+            $this->menit_terlambat < 1440 => trim(intdiv($this->menit_terlambat, 60).' jam '.($this->menit_terlambat % 60 ?: '').($this->menit_terlambat % 60 ? ' menit' : '')),
+            default => "{$this->hari_terlambat} hari",
+        };
     }
 
     /**

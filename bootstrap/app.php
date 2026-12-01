@@ -47,8 +47,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // Sengaja dibatasi ke api/v1/kinerja/* agar respons endpoint API lama tidak berubah.
         $isApiKinerja = fn (Request $request): bool => $request->is('api/v1/kinerja/*');
 
+        // Form Request penugasan (E2) juga memakai envelope yang sama dengan respons 422 lama endpoint ini.
         $exceptions->render(function (ValidationException $e, Request $request) use ($isApiKinerja) {
-            if ($isApiKinerja($request)) {
+            if ($isApiKinerja($request) || $request->is('api/v1/penugasan', 'api/v1/penugasan/*')) {
                 return response()->json([
                     'status' => false,
                     'message' => 'Validasi gagal',

@@ -11,12 +11,26 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
+use Modules\Penugasan\Http\Requests\Penugasan\AjukanPerpanjanganRequest;
+use Modules\Penugasan\Http\Requests\Penugasan\ApproveMandiriRequest;
+use Modules\Penugasan\Http\Requests\Penugasan\KaitkanRencanaAksiRequest;
+use Modules\Penugasan\Http\Requests\Penugasan\PutuskanPerpanjanganRequest;
+use Modules\Penugasan\Http\Requests\Penugasan\RevisiPenugasanRequest;
+use Modules\Penugasan\Http\Requests\Penugasan\StoreLampiranRequest;
+use Modules\Penugasan\Http\Requests\Penugasan\StorePenugasanGrupRequest;
+use Modules\Penugasan\Http\Requests\Penugasan\StorePenugasanRequest;
+use Modules\Penugasan\Http\Requests\Penugasan\TerimaPenugasanRequest;
+use Modules\Penugasan\Http\Requests\Penugasan\UpdatePenugasanRequest;
 use Modules\Penugasan\Models\Penugasan;
 use Modules\Penugasan\Models\PenugasanEviden;
+use Modules\Penugasan\Models\PenugasanLampiran;
 use Modules\Penugasan\Models\PerpanjanganWaktu;
+use Modules\Penugasan\Models\Rhk;
 use Modules\Penugasan\Services\AtasanMandiriEligibility;
 use Modules\Penugasan\Services\EvidenFolderResolver;
+use Modules\Penugasan\Services\LampiranPenugasanService;
 use Modules\Penugasan\Services\PenugasanActionService;
+use Modules\Penugasan\Services\PeriodeKinerja;
 use Modules\TerminalData\Models\TdFile;
 use Modules\TerminalData\Services\FileManagerService;
 
@@ -54,7 +68,7 @@ class PenugasanController extends Controller
 
         $query = Penugasan::with([
             'pegawai:id,nama',
-            'pegawai.profile:id,user_id,jabatan_id,bidang_id',
+            'pegawai.profile:id,user_id,jabatan_id,bidang_id,status_kepegawaian',
             'pegawai.profile.jabatan:id,nama',
             'pegawai.profile.bidang:id,nama',
             'pemberiTugas:id,nama',
@@ -152,10 +166,10 @@ class PenugasanController extends Controller
         }
 
         $statusOptions = Penugasan::STATUSES;
-        $prioritasOptions = Penugasan::PRIORITASES;
+        $rhkOptions = $tab === 'saya' ? $this->rhkPilihanFilter($user) : collect();
 
         return view('penugasan::penugasan.tugas-saya', compact(
-            'penugasan', 'tab', 'bisaMemberi', 'statusOptions', 'prioritasOptions', 'perpanjanganMenunggu', 'stats'
+            'penugasan', 'tab', 'bisaMemberi', 'statusOptions', 'rhkOptions', 'perpanjanganMenunggu', 'stats'
         ));
     }
 
@@ -195,7 +209,7 @@ class PenugasanController extends Controller
             $query = Penugasan::where('pemberi_tugas_id', $user->id)
                 ->with([
                     'pegawai:id,nama',
-                    'pegawai.profile:id,user_id,jabatan_id,bidang_id',
+                    'pegawai.profile:id,user_id,jabatan_id,bidang_id,status_kepegawaian',
                     'pegawai.profile.jabatan:id,nama',
                     'validator:id,nama',
                 ]);
@@ -203,6 +217,8 @@ class PenugasanController extends Controller
             $query = Penugasan::where('pegawai_id', $user->id)
                 ->with(['pemberiTugas:id,nama', 'validator:id,nama']);
         }
+
+        $query->with(['rencanaAksi.rhk:id,urutan,jenis,teks_rhk', 'pegawai.profile:id,user_id,jabatan_id,bidang_id,status_kepegawaian']);
 
         if ($request->filled('jenis')) {
             $query->where('jenis', $request->string('jenis'));
@@ -212,32 +228,36 @@ class PenugasanController extends Controller
             $query->where('status', $request->string('status'));
         }
 
-        if ($request->filled('prioritas')) {
-            $query->where('prioritas', $request->string('prioritas'));
+        if ($request->filled('rhk_id')) {
+            $query->whereHas('rencanaAksi', fn ($q) => $q->where('rhk_id', $request->string('rhk_id')));
         }
 
-        return match ($request->get('sort', 'urgensi')) {
-            'prioritas' => $query->orderByRaw("
-                CASE prioritas
-                    WHEN 'tinggi' THEN 1
-                    WHEN 'sedang' THEN 2
-                    ELSE 3
-                END
-            ")->orderBy('deadline_terbaru', 'asc'),
+        // FR-2.8: filter bulan berdasarkan bulan deadline (format YYYY-MM).
+        if (preg_match('/^(\d{4})-(\d{2})$/', (string) $request->get('bulan'), $periode)) {
+            [$mulai, $selesai] = app(PeriodeKinerja::class)->rentang((int) $periode[1], (int) $periode[2]);
+            $query->whereBetween('deadline_terbaru', [$mulai, $selesai]);
+        }
+
+        // FR-2.8: bawaan diurutkan dari deadline terdekat.
+        return match ($request->get('sort', 'deadline')) {
             'terbaru' => $query->orderByDesc('created_at'),
             'nama' => $query->orderBy('nama_tugas'),
-            // 'urgensi' (default): terlambat > revisi > proses > pending > sisanya (fix bug orderByRaw lama
-            // yang memakai literal status 'dikerjakan' yang sudah tidak ada sejak rencana 07, lihat dok. 08 §3.3).
-            default => $query->orderByRaw("
-                CASE status
-                    WHEN 'terlambat' THEN 1
-                    WHEN 'revisi' THEN 2
-                    WHEN 'proses' THEN 3
-                    WHEN 'pending' THEN 4
-                    ELSE 5
-                END
-            ")->orderBy('deadline_terbaru', 'asc'),
+            default => $query->orderBy('deadline_terbaru')->orderBy('created_at'),
         };
+    }
+
+    /**
+     * RHK pada SKP aktif pegawai yang punya tugas terkait — untuk filter FR-2.8.
+     *
+     * @return Collection<int, Rhk>
+     */
+    private function rhkPilihanFilter(User $user): Collection
+    {
+        return Rhk::query()
+            ->whereHas('rencanaAksi.penugasan', fn ($q) => $q->where('pegawai_id', $user->id))
+            ->with('skp:id,tahun')
+            ->orderBy('urutan')
+            ->get(['id', 'skp_id', 'urutan', 'jenis', 'teks_rhk']);
     }
 
     /**
@@ -279,10 +299,10 @@ class PenugasanController extends Controller
         return view('penugasan::penugasan.create', compact('bisaMemberi', 'calonPegawai', 'atasanKandidat', 'pegawaiIdTerpilih'));
     }
 
-    public function store(Request $request)
+    public function store(StorePenugasanRequest $request)
     {
         try {
-            $validated = $request->validate(PenugasanActionService::aturanBuat());
+            $validated = $request->validated();
             $penugasan = $this->actionService->buat($validated, $request->user());
 
             if ($request->expectsJson()) {
@@ -312,10 +332,10 @@ class PenugasanController extends Controller
     /**
      * Jalur A (grup): satu tugas ke lebih dari satu pegawai sekaligus (kolektif/per_orang).
      */
-    public function storeGrup(Request $request)
+    public function storeGrup(StorePenugasanGrupRequest $request)
     {
         try {
-            $validated = $request->validate(PenugasanActionService::aturanBuatGrup());
+            $validated = $request->validated();
             $this->actionService->buatGrup($validated, $request->user());
 
             return redirect()->route('penugasan.tugas-saya', ['tab' => 'diberikan'])
@@ -333,7 +353,7 @@ class PenugasanController extends Controller
     {
         $penugasan = Penugasan::with([
             'pegawai:id,nama',
-            'pegawai.profile:id,user_id,jabatan_id,bidang_id',
+            'pegawai.profile:id,user_id,jabatan_id,bidang_id,status_kepegawaian',
             'pegawai.profile.jabatan:id,nama',
             'pegawai.profile.bidang:id,nama',
             'pemberiTugas:id,nama',
@@ -343,6 +363,10 @@ class PenugasanController extends Controller
             'historyRevisi' => fn ($q) => $q->with('direvisiOleh:id,nama')->orderByDesc('revisi_ke'),
             'perpanjanganWaktu' => fn ($q) => $q->orderByDesc('created_at'),
             'grupAnggota.pegawai:id,nama',
+            'grupAnggota.rencanaAksi.rhk:id,urutan,jenis,teks_rhk',
+            'rencanaAksi.rhk:id,skp_id,urutan,jenis,teks_rhk',
+            'lampiran.berkas:id,original_name,size,extension',
+            'lampiran.folder:id,name',
         ])->findOrFail($id);
 
         $this->authorize('view', $penugasan);
@@ -363,9 +387,16 @@ class PenugasanController extends Controller
             'ajukanPerpanjangan' => Gate::forUser($user)->allows('ajukanPerpanjangan', $penugasan),
             'putuskanPerpanjangan' => Gate::forUser($user)->allows('putuskanPerpanjangan', $penugasan)
                 && $penugasan->perpanjanganWaktu->contains('status', PerpanjanganWaktu::STATUS_MENUNGGU),
+            'kelolaLampiran' => Gate::forUser($user)->allows('kelolaLampiran', $penugasan),
+            'kaitkanRencanaAksi' => Gate::forUser($user)->allows('kaitkanRencanaAksi', $penugasan),
         ];
 
-        return view('penugasan::penugasan.detail', compact('penugasan', 'izin'));
+        // FR-2.11: folder bukti dukung pegawai bulan deadline (Eviden Kinerja > Pegawai > Tahun > Bulan).
+        $urlFolderBuktiDukung = $user->id === $penugasan->pegawai_id
+            ? route('terminaldata.folder.detail', $this->evidenFolderResolver->resolveForPegawai($user, $penugasan->deadline_terbaru))
+            : null;
+
+        return view('penugasan::penugasan.detail', compact('penugasan', 'izin', 'urlFolderBuktiDukung'));
     }
 
     /**
@@ -390,11 +421,11 @@ class PenugasanController extends Controller
         ]);
     }
 
-    public function update(Request $request, string $id)
+    public function update(UpdatePenugasanRequest $request, string $id)
     {
         try {
             $penugasan = Penugasan::findOrFail($id);
-            $validated = $request->validate(PenugasanActionService::aturanPerbarui());
+            $validated = $request->validated();
 
             $penugasan = $this->actionService->perbarui($penugasan, $validated, $request->user());
 
@@ -418,17 +449,17 @@ class PenugasanController extends Controller
         }
     }
 
-    public function terima(Request $request, string $id)
+    public function terima(TerimaPenugasanRequest $request, string $id)
     {
         try {
             $penugasan = Penugasan::findOrFail($id);
-            $penugasan = $this->actionService->terima($penugasan, $request->user());
+            $penugasan = $this->actionService->terima($penugasan, $request->user(), $request->validated('rencana_aksi_id'));
 
             return response()->json(['success' => true, 'message' => 'Penugasan diterima dan mulai dikerjakan', 'data' => $penugasan]);
         } catch (AuthorizationException $e) {
             return response()->json(['success' => false, 'message' => $e->getMessage() ?: 'Tidak memiliki izin untuk melakukan aksi ini'], 403);
         } catch (ValidationException $e) {
-            return response()->json(['success' => false, 'message' => collect($e->errors())->flatten()->first()], 422);
+            return response()->json(['success' => false, 'message' => collect($e->errors())->flatten()->first(), 'errors' => $e->errors()], 422);
         }
     }
 
@@ -498,14 +529,11 @@ class PenugasanController extends Controller
     /**
      * Atasan memberi revisi pasca-Selesai, hanya sebelum dinilai (aturan E8).
      */
-    public function revisi(Request $request, string $id)
+    public function revisi(RevisiPenugasanRequest $request, string $id)
     {
         try {
             $penugasan = Penugasan::findOrFail($id);
-            $validated = $request->validate([
-                'catatan_revisi' => 'required|string',
-                'deadline_baru' => 'required|date|after:today',
-            ]);
+            $validated = $request->validated();
 
             $penugasan = $this->actionService->revisi($penugasan, $validated, $request->user());
 
@@ -517,16 +545,11 @@ class PenugasanController extends Controller
         }
     }
 
-    public function approveMandiri(Request $request, string $id)
+    public function approveMandiri(ApproveMandiriRequest $request, string $id)
     {
         try {
             $penugasan = Penugasan::findOrFail($id);
-            $validated = $request->validate([
-                'prioritas' => 'sometimes|in:'.implode(',', Penugasan::PRIORITASES),
-                'bobot_persen' => 'sometimes|numeric|min:0|max:100',
-                'tanggal_mulai' => 'sometimes|date',
-                'deadline_terbaru' => 'sometimes|date',
-            ]);
+            $validated = $request->validated();
 
             $penugasan = $this->actionService->approveMandiri($penugasan, $validated, $request->user());
 
@@ -534,7 +557,7 @@ class PenugasanController extends Controller
         } catch (AuthorizationException $e) {
             return response()->json(['success' => false, 'message' => 'Tidak memiliki izin untuk melakukan aksi ini'], 403);
         } catch (ValidationException $e) {
-            return response()->json(['success' => false, 'message' => collect($e->errors())->flatten()->first()], 422);
+            return response()->json(['success' => false, 'message' => collect($e->errors())->flatten()->first(), 'errors' => $e->errors()], 422);
         }
     }
 
@@ -554,14 +577,11 @@ class PenugasanController extends Controller
         }
     }
 
-    public function ajukanPerpanjangan(Request $request, string $id)
+    public function ajukanPerpanjangan(AjukanPerpanjanganRequest $request, string $id)
     {
         try {
             $penugasan = Penugasan::findOrFail($id);
-            $validated = $request->validate([
-                'deadline_diminta' => 'required|date|after:'.($penugasan->deadline_terbaru?->toDateString() ?? $penugasan->tanggal_selesai->toDateString()),
-                'alasan_pengajuan' => 'required|string',
-            ]);
+            $validated = $request->validated();
 
             $pengajuan = $this->actionService->ajukanPerpanjangan($penugasan, $validated, $request->user());
 
@@ -573,24 +593,21 @@ class PenugasanController extends Controller
         }
     }
 
-    public function setujuiPerpanjangan(Request $request, string $id, string $perpanjanganId)
+    public function setujuiPerpanjangan(PutuskanPerpanjanganRequest $request, string $id, string $perpanjanganId)
     {
         return $this->putuskanPerpanjangan($request, $id, $perpanjanganId, disetujui: true);
     }
 
-    public function tolakPerpanjangan(Request $request, string $id, string $perpanjanganId)
+    public function tolakPerpanjangan(PutuskanPerpanjanganRequest $request, string $id, string $perpanjanganId)
     {
         return $this->putuskanPerpanjangan($request, $id, $perpanjanganId, disetujui: false);
     }
 
-    private function putuskanPerpanjangan(Request $request, string $id, string $perpanjanganId, bool $disetujui)
+    private function putuskanPerpanjangan(PutuskanPerpanjanganRequest $request, string $id, string $perpanjanganId, bool $disetujui)
     {
         try {
             $penugasan = Penugasan::findOrFail($id);
-
-            $validated = $disetujui
-                ? $request->validate(['deadline_disetujui' => 'required|date', 'catatan_atasan' => 'nullable|string'])
-                : $request->validate(['catatan_atasan' => 'nullable|string']);
+            $validated = $request->validated();
 
             $pengajuan = $this->actionService->putuskanPerpanjangan($penugasan, $perpanjanganId, $disetujui, $validated, $request->user());
 
@@ -622,6 +639,70 @@ class PenugasanController extends Controller
         } catch (ValidationException $e) {
             return response()->json(['success' => false, 'message' => collect($e->errors())->flatten()->first()], 422);
         }
+    }
+
+    /**
+     * FR-2.6 / plan E2 §3.4: penerima mengaitkan atau memilih ulang rencana aksinya.
+     */
+    public function kaitkanRencanaAksi(KaitkanRencanaAksiRequest $request, string $id)
+    {
+        try {
+            $penugasan = $this->actionService->kaitkanRencanaAksi(Penugasan::findOrFail($id), $request->validated('rencana_aksi_id'), $request->user());
+
+            return response()->json(['success' => true, 'message' => 'Kaitan rencana aksi disimpan', 'data' => $penugasan]);
+        } catch (AuthorizationException $e) {
+            return response()->json(['success' => false, 'message' => 'Tidak memiliki izin untuk melakukan aksi ini'], 403);
+        } catch (ValidationException $e) {
+            return response()->json(['success' => false, 'message' => collect($e->errors())->flatten()->first(), 'errors' => $e->errors()], 422);
+        }
+    }
+
+    /**
+     * FR-2.10: tambah lampiran referensi (berkas/folder Terminal Data atau link).
+     */
+    public function tambahLampiran(StoreLampiranRequest $request, string $id, LampiranPenugasanService $lampiranService)
+    {
+        try {
+            $lampiran = $lampiranService->tambah(Penugasan::findOrFail($id), $request->validated(), $request->user());
+
+            return response()->json(['success' => true, 'message' => 'Lampiran ditambahkan', 'data' => $lampiran->first()], 201);
+        } catch (AuthorizationException $e) {
+            return response()->json(['success' => false, 'message' => 'Tidak memiliki izin untuk melakukan aksi ini'], 403);
+        }
+    }
+
+    public function hapusLampiran(Request $request, string $id, string $lampiranId, LampiranPenugasanService $lampiranService)
+    {
+        $penugasan = Penugasan::findOrFail($id);
+        $lampiran = $penugasan->lampiran()->findOrFail($lampiranId);
+
+        try {
+            $lampiranService->hapus($penugasan, $lampiran, $request->user());
+        } catch (AuthorizationException $e) {
+            return response()->json(['success' => false, 'message' => 'Tidak memiliki izin untuk melakukan aksi ini'], 403);
+        }
+
+        return response()->json(['success' => true, 'message' => 'Lampiran dihapus']);
+    }
+
+    /**
+     * Membuka lampiran: siapa pun yang boleh melihat penugasan boleh membukanya (plan E2 §1.3).
+     */
+    public function bukaLampiran(Request $request, string $id, string $lampiranId)
+    {
+        $penugasan = Penugasan::findOrFail($id);
+        $this->authorize('view', $penugasan);
+        $lampiran = $penugasan->lampiran()->with(['berkas', 'folder'])->findOrFail($lampiranId);
+
+        return match ($lampiran->jenis) {
+            PenugasanLampiran::JENIS_BERKAS => $lampiran->berkas
+                ? $this->fileManager->download($lampiran->berkas->disk ?? config('filesystems.default'), $lampiran->berkas->storage_path, $lampiran->berkas->original_name)
+                : abort(404, 'Berkas lampiran sudah tidak tersedia'),
+            PenugasanLampiran::JENIS_FOLDER => $lampiran->folder
+                ? redirect()->route('terminaldata.folder.detail', $lampiran->folder)
+                : abort(404, 'Folder lampiran sudah tidak tersedia'),
+            default => redirect()->away($lampiran->url),
+        };
     }
 
     public function formUploadBukti(string $id)

@@ -55,7 +55,6 @@ class PenugasanActionServiceNotifiesTest extends TestCase
         $penugasan = $service->buat([
             'pegawai_id' => $this->bawahan->id,
             'jenis' => Penugasan::JENIS_TAMBAHAN,
-            'prioritas' => Penugasan::PRIORITAS_SEDANG,
             'nama_tugas' => 'Tugas Uji',
             'deskripsi' => 'Deskripsi tugas uji',
             'tanggal_mulai' => now()->toDateString(),
@@ -87,7 +86,6 @@ class PenugasanActionServiceNotifiesTest extends TestCase
             'pegawai_id' => $this->bawahan->id,
             'atasan_id' => $kaban->id,
             'jenis' => Penugasan::JENIS_TAMBAHAN,
-            'prioritas' => Penugasan::PRIORITAS_SEDANG,
             'nama_tugas' => 'Tugas Mandiri Uji',
             'deskripsi' => 'Deskripsi tugas uji',
             'tanggal_mulai' => now()->toDateString(),

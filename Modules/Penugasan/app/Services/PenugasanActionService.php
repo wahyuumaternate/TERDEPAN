@@ -3,11 +3,15 @@
 namespace Modules\Penugasan\Services;
 
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Modules\Penugasan\Enums\KetepatanWaktu;
 use Modules\Penugasan\Models\HistoriRevisi;
 use Modules\Penugasan\Models\Penugasan;
 use Modules\Penugasan\Models\PerpanjanganWaktu;
@@ -16,6 +20,7 @@ use Modules\Penugasan\Models\RiwayatPenolakan;
 use Modules\Penugasan\Notifications\PenugasanBaruNotification;
 use Modules\Penugasan\Notifications\PenugasanDinilaiNotification;
 use Modules\Penugasan\Notifications\PenugasanRevisiNotification;
+use Modules\Penugasan\Rules\RencanaAksiMilikPenerima;
 
 /**
  * Logic inti alur Penugasan, dipakai bersama oleh Api\PenugasanController
@@ -28,69 +33,8 @@ class PenugasanActionService
     public function __construct(
         private readonly HitungKeterlambatan $hitungKeterlambatan,
         private readonly AtasanMandiriEligibility $atasanMandiriEligibility,
+        private readonly LampiranPenugasanService $lampiranService,
     ) {}
-
-    /**
-     * @return array<string, mixed>
-     */
-    public static function aturanBuat(): array
-    {
-        return [
-            'pegawai_id' => 'required|exists:users,id',
-            'atasan_id' => 'nullable|exists:users,id',
-            'jenis' => 'required|in:'.implode(',', Penugasan::JENISES),
-            'prioritas' => 'required|in:'.implode(',', Penugasan::PRIORITASES),
-            'nama_tugas' => 'required|string|max:255',
-            'deskripsi' => 'required|string',
-            'alasan_penugasan' => 'nullable|string',
-            'tanggal_mulai' => 'required|date',
-            'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
-            'target_value' => 'nullable|numeric|min:0',
-            'satuan' => 'nullable|string|max:30',
-            'bobot_persen' => 'nullable|numeric|min:0|max:100',
-        ];
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    public static function aturanBuatGrup(): array
-    {
-        return [
-            'pegawai_ids' => 'required|array|min:2',
-            'pegawai_ids.*' => 'required|exists:users,id|distinct',
-            'mode_grup' => 'required|in:'.implode(',', Penugasan::MODE_GRUPS),
-            'koordinator_id' => 'required_if:mode_grup,'.Penugasan::MODE_GRUP_KOLEKTIF.'|nullable|integer',
-            'jenis' => 'required|in:'.implode(',', Penugasan::JENISES),
-            'prioritas' => 'required|in:'.implode(',', Penugasan::PRIORITASES),
-            'nama_tugas' => 'required|string|max:255',
-            'deskripsi' => 'required|string',
-            'alasan_penugasan' => 'nullable|string',
-            'tanggal_mulai' => 'required|date',
-            'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
-            'target_value' => 'nullable|numeric|min:0',
-            'satuan' => 'nullable|string|max:30',
-            'bobot_persen' => 'nullable|numeric|min:0|max:100',
-        ];
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    public static function aturanPerbarui(): array
-    {
-        return [
-            'nama_tugas' => 'sometimes|string|max:255',
-            'deskripsi' => 'sometimes|string',
-            'alasan_penugasan' => 'nullable|string',
-            'tanggal_mulai' => 'sometimes|date',
-            'tanggal_selesai' => 'sometimes|date|after_or_equal:tanggal_mulai',
-            'target_value' => 'nullable|numeric|min:0',
-            'satuan' => 'nullable|string|max:30',
-            'bobot_persen' => 'sometimes|numeric|min:0|max:100',
-            'prioritas' => 'sometimes|in:'.implode(',', Penugasan::PRIORITASES),
-        ];
-    }
 
     /**
      * @return array<string, mixed>
@@ -137,14 +81,20 @@ class PenugasanActionService
             Gate::forUser($pembuat)->authorize('assignTo', [Penugasan::class, $target]);
         }
 
+        $penerima = $target ?? $pembuat;
+        $this->validasiRencanaAksi($validated['rencana_aksi_id'] ?? null, $penerima, $validated['tanggal_selesai'], $validated['jenis']);
+
         $penugasan = Penugasan::create([
-            ...$validated,
+            ...Arr::except($validated, ['atasan_id', 'jam_selesai', 'lampiran', 'prioritas', 'bobot_persen']),
+            'rencana_aksi_id' => $validated['rencana_aksi_id'] ?? null,
             'pemberi_tugas_id' => $pemberiTugasId,
             'is_mandiri' => $isSelfInitiated,
             'deadline_terbaru' => $validated['tanggal_selesai'],
             'status' => Penugasan::STATUS_PENDING,
             'status_approval' => $isSelfInitiated ? Penugasan::APPROVAL_PENDING : null,
         ]);
+
+        $this->lampiranService->tambahBanyak(collect([$penugasan]), $validated['lampiran'] ?? [], $pembuat);
 
         // Tugas mandiri: pembuat adalah pegawai itu sendiri, tidak perlu diberi tahu soal
         // tugas yang baru saja ia buat sendiri — cuma notify kalau benar-benar ditugaskan atasan.
@@ -174,9 +124,14 @@ class PenugasanActionService
             Gate::forUser($pembuat)->authorize('assignTo', [Penugasan::class, User::findOrFail($pegawaiId)]);
         }
 
+        $rencanaAksiIds = $validated['rencana_aksi_ids'] ?? [];
+        foreach ($validated['pegawai_ids'] as $pegawaiId) {
+            $this->validasiRencanaAksi($rencanaAksiIds[$pegawaiId] ?? null, User::findOrFail($pegawaiId), $validated['tanggal_selesai'], $validated['jenis'], "rencana_aksi_ids.{$pegawaiId}");
+        }
+
         $grupId = (string) Str::uuid();
 
-        return collect($validated['pegawai_ids'])->map(function ($pegawaiId) use ($validated, $pembuat, $grupId) {
+        $daftar = collect($validated['pegawai_ids'])->map(function ($pegawaiId) use ($validated, $pembuat, $grupId, $rencanaAksiIds) {
             $penugasan = Penugasan::create([
                 'pegawai_id' => $pegawaiId,
                 'pemberi_tugas_id' => $pembuat->id,
@@ -186,7 +141,7 @@ class PenugasanActionService
                 'is_koordinator' => $validated['mode_grup'] === Penugasan::MODE_GRUP_KOLEKTIF
                     && (int) $pegawaiId === (int) $validated['koordinator_id'],
                 'jenis' => $validated['jenis'],
-                'prioritas' => $validated['prioritas'],
+                'rencana_aksi_id' => $rencanaAksiIds[$pegawaiId] ?? null,
                 'nama_tugas' => $validated['nama_tugas'],
                 'deskripsi' => $validated['deskripsi'],
                 'alasan_penugasan' => $validated['alasan_penugasan'] ?? null,
@@ -195,7 +150,6 @@ class PenugasanActionService
                 'deadline_terbaru' => $validated['tanggal_selesai'],
                 'target_value' => $validated['target_value'] ?? null,
                 'satuan' => $validated['satuan'] ?? null,
-                'bobot_persen' => $validated['bobot_persen'] ?? null,
                 'status' => Penugasan::STATUS_PENDING,
             ]);
 
@@ -203,6 +157,10 @@ class PenugasanActionService
 
             return $penugasan;
         })->values();
+
+        $this->lampiranService->tambahBanyak($daftar, $validated['lampiran'] ?? [], $pembuat);
+
+        return $daftar;
     }
 
     /**
@@ -219,8 +177,19 @@ class PenugasanActionService
             $validated['alasan_reject'] = null;
         }
 
+        $validated = Arr::except($validated, ['jam_selesai', 'prioritas', 'bobot_persen']);
+
         if (isset($validated['tanggal_selesai'])) {
             $validated['deadline_terbaru'] = $validated['tanggal_selesai'];
+        }
+
+        if (array_key_exists('rencana_aksi_id', $validated)) {
+            $this->validasiRencanaAksi(
+                $validated['rencana_aksi_id'],
+                $penugasan->pegawai,
+                $validated['deadline_terbaru'] ?? $penugasan->deadline_terbaru,
+                $penugasan->jenis,
+            );
         }
 
         $penugasan->update($validated);
@@ -234,7 +203,11 @@ class PenugasanActionService
         $penugasan->delete();
     }
 
-    public function terima(Penugasan $penugasan, User $actor): Penugasan
+    /**
+     * FR-2.3: tugas pokok ASN yang belum terkait rencana aksi wajib dikaitkan saat diterima.
+     * Pada grup kolektif kaitan tidak disalin ke anggota (FR-2.6).
+     */
+    public function terima(Penugasan $penugasan, User $actor, ?string $rencanaAksiId = null): Penugasan
     {
         Gate::forUser($actor)->authorize('terima', $penugasan);
         $this->tolakJikaBukanKoordinatorGrup($penugasan, 'Hanya koordinator grup yang bisa menerima tugas ini');
@@ -245,8 +218,16 @@ class PenugasanActionService
             ]);
         }
 
+        if ($rencanaAksiId !== null) {
+            $this->validasiRencanaAksi($rencanaAksiId, $penugasan->pegawai, $penugasan->deadline_terbaru, $penugasan->jenis);
+        } elseif ($penugasan->rencana_aksi_id === null && $penugasan->wajibRencanaAksi()) {
+            throw ValidationException::withMessages([
+                'rencana_aksi_id' => 'Pilih rencana aksi Anda untuk tugas pokok ini sebelum menerimanya.',
+            ]);
+        }
+
         $update = ['status' => Penugasan::STATUS_PROSES, 'diterima_at' => now()];
-        $penugasan->update($update);
+        $penugasan->update($update + ($rencanaAksiId !== null ? ['rencana_aksi_id' => $rencanaAksiId] : []));
         $this->cascadeKeGrup($penugasan, $update);
 
         return $penugasan;
@@ -341,7 +322,13 @@ class PenugasanActionService
         $selesaiAt = now();
         // Progress otomatis 100% saat diajukan Selesai — sebelumnya nilai ini hanya berubah lewat
         // catatan progress manual, jadi bar-nya bisa tampak < 100% padahal tugas sudah selesai.
-        $update = ['status' => Penugasan::STATUS_SELESAI, 'tanggal_diselesaikan' => $selesaiAt, 'progress_persen' => 100];
+        $update = [
+            'status' => Penugasan::STATUS_SELESAI,
+            'tanggal_diselesaikan' => $selesaiAt,
+            'progress_persen' => 100,
+            'diajukan_selesai_pertama_at' => $penugasan->diajukan_selesai_pertama_at ?? $selesaiAt,
+            ...$this->ketepatanWaktuSaatSubmit($penugasan, $selesaiAt),
+        ];
         $penugasan->update($update);
         $this->cascadeKeGrup($penugasan, $update);
 
@@ -385,7 +372,8 @@ class PenugasanActionService
             'validated_at' => now(),
         ];
 
-        $penugasan->update($update);
+        // bobot_persen tidak lagi fillable (FR-2.1), tetapi alur nilai lama masih memakainya sampai E4.
+        $penugasan->forceFill($update)->save();
         $this->cascadeKeGrup($penugasan, $update);
 
         $penugasan = $penugasan->fresh();
@@ -455,6 +443,19 @@ class PenugasanActionService
         if ($penugasan->status !== Penugasan::STATUS_PENDING) {
             throw ValidationException::withMessages([
                 'status' => 'Tugas mandiri ini sudah diproses sebelumnya',
+            ]);
+        }
+
+        $validated = Arr::except($validated, ['jam_deadline', 'prioritas', 'bobot_persen']);
+        $deadline = $validated['deadline_terbaru'] ?? $penugasan->deadline_terbaru;
+
+        if (array_key_exists('rencana_aksi_id', $validated)) {
+            $this->validasiRencanaAksi($validated['rencana_aksi_id'], $penugasan->pegawai, $deadline, $penugasan->jenis);
+        }
+
+        if (($validated['rencana_aksi_id'] ?? $penugasan->rencana_aksi_id) === null && $penugasan->wajibRencanaAksi()) {
+            throw ValidationException::withMessages([
+                'rencana_aksi_id' => 'Tugas pokok ini belum dikaitkan ke rencana aksi pegawai. Pilih rencana aksinya sebelum menyetujui.',
             ]);
         }
 
@@ -595,6 +596,69 @@ class PenugasanActionService
         }
 
         return $penugasan->fresh();
+    }
+
+    /**
+     * FR-2.6 / plan E2 §3.4: penerima mengaitkan atau memilih ulang rencana aksinya sendiri
+     * (anggota grup, atau setelah deadline pindah bulan). Null melepas kaitan, kecuali
+     * tugas pokok ASN yang sudah diterima.
+     */
+    public function kaitkanRencanaAksi(Penugasan $penugasan, ?string $rencanaAksiId, User $actor): Penugasan
+    {
+        Gate::forUser($actor)->authorize('kaitkanRencanaAksi', $penugasan);
+
+        if ($rencanaAksiId === null && $penugasan->wajibRencanaAksi() && $penugasan->status !== Penugasan::STATUS_PENDING) {
+            throw ValidationException::withMessages([
+                'rencana_aksi_id' => 'Tugas pokok wajib tetap terkait ke salah satu rencana aksi.',
+            ]);
+        }
+
+        $this->validasiRencanaAksi($rencanaAksiId, $penugasan->pegawai, $penugasan->deadline_terbaru, $penugasan->jenis);
+
+        $penugasan->update(['rencana_aksi_id' => $rencanaAksiId]);
+
+        return $penugasan->fresh(['rencanaAksi.rhk']);
+    }
+
+    /**
+     * BR-2: dibandingkan sampai detik terhadap deadline terbaru. Sekali terlambat tetap
+     * terlambat — pengajuan ulang yang tepat waktu tidak menghapus keterlambatan sebelumnya.
+     *
+     * @return array{ketepatan_waktu: KetepatanWaktu, menit_terlambat: int, hari_terlambat: int}
+     */
+    private function ketepatanWaktuSaatSubmit(Penugasan $penugasan, CarbonInterface $diajukan): array
+    {
+        $deadline = $penugasan->deadline_terbaru ?? $penugasan->tanggal_selesai;
+        $menit = $this->hitungKeterlambatan->menitTerlambat($deadline, $diajukan);
+        $hari = $this->hitungKeterlambatan->hariTerlambat($deadline, $diajukan);
+
+        if ($penugasan->ketepatan_waktu === KetepatanWaktu::Terlambat) {
+            return [
+                'ketepatan_waktu' => KetepatanWaktu::Terlambat,
+                'menit_terlambat' => max($menit, (int) $penugasan->menit_terlambat),
+                'hari_terlambat' => max($hari, (int) $penugasan->hari_terlambat),
+            ];
+        }
+
+        return [
+            'ketepatan_waktu' => $menit > 0 ? KetepatanWaktu::Terlambat : KetepatanWaktu::TepatWaktu,
+            'menit_terlambat' => $menit,
+            'hari_terlambat' => $hari,
+        ];
+    }
+
+    private function validasiRencanaAksi(?string $rencanaAksiId, ?User $penerima, CarbonInterface|string|null $deadline, string $jenis, string $field = 'rencana_aksi_id'): void
+    {
+        if ($rencanaAksiId === null || $rencanaAksiId === '') {
+            return;
+        }
+
+        $deadline = is_string($deadline) ? Carbon::parse($deadline, config('app.timezone')) : $deadline;
+        $pesan = (new RencanaAksiMilikPenerima($penerima, $deadline, $jenis))->periksa($rencanaAksiId);
+
+        if ($pesan !== null) {
+            throw ValidationException::withMessages([$field => $pesan]);
+        }
     }
 
     /**

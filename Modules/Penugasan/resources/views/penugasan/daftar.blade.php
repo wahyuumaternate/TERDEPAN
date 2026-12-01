@@ -98,7 +98,7 @@
                                 <th>Pegawai</th>
                                 <th>Bidang</th>
                                 <th class="text-center">Jenis</th>
-                                <th class="text-center">Bobot</th>
+                                <th class="text-center">Ketepatan</th>
                                 <th class="text-center">Status</th>
                                 <th class="text-center">Deadline</th>
                                 <th class="text-center">Aksi</th>
@@ -122,13 +122,19 @@
                                         <span
                                             class="badge bg-info bg-opacity-10 text-info">{{ ucfirst($tugas->jenis) }}</span>
                                     </td>
-                                    <td class="text-center">{{ $tugas->bobot_persen }}%</td>
+                                    <td class="text-center">
+                                        @if ($tugas->ketepatan_waktu)
+                                            <span class="badge {{ $tugas->ketepatan_waktu->value === 'terlambat' ? 'bg-danger-subtle text-danger-emphasis' : 'bg-success-subtle text-success-emphasis' }}">{{ $tugas->ketepatan_waktu->label() }}</span>
+                                        @else
+                                            <span class="text-muted">-</span>
+                                        @endif
+                                    </td>
                                     <td class="text-center">
                                         <span
                                             class="badge {{ $statusBadgeMap[$tugas->status] ?? 'bg-secondary' }}">{{ ucfirst($tugas->status) }}</span>
                                     </td>
                                     <td class="text-center">
-                                        <small>{{ $tugas->tanggal_selesai->format('d M Y') }}</small>
+                                        <small class="text-nowrap">{{ $tugas->deadlineLabel() }}</small>
                                     </td>
                                     <td class="text-center">
                                         <a href="{{ route('penugasan.show', $tugas->id) }}"

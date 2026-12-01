@@ -5,6 +5,7 @@ namespace Modules\Penugasan\Services;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\Penugasan\Models\Penugasan;
 use Modules\Penugasan\Models\Rhk;
 use Modules\Penugasan\Models\Skp;
 
@@ -106,6 +107,12 @@ class SkpService
 
     public function hapusRhk(Skp $skp, Rhk $rhk): void
     {
+        if (Penugasan::withTrashed()->whereHas('rencanaAksi', fn ($query) => $query->where('rhk_id', $rhk->id))->exists()) {
+            throw ValidationException::withMessages([
+                'rhk' => 'RHK ini tidak dapat dihapus karena rencana aksinya sudah dikaitkan ke penugasan.',
+            ]);
+        }
+
         DB::transaction(function () use ($skp, $rhk): void {
             $rhk->delete();
 

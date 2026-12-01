@@ -8,25 +8,39 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use Modules\Penugasan\Http\Requests\Penugasan\AjukanPerpanjanganRequest;
+use Modules\Penugasan\Http\Requests\Penugasan\ApproveMandiriRequest;
+use Modules\Penugasan\Http\Requests\Penugasan\KaitkanRencanaAksiRequest;
+use Modules\Penugasan\Http\Requests\Penugasan\PutuskanPerpanjanganRequest;
+use Modules\Penugasan\Http\Requests\Penugasan\RevisiPenugasanRequest;
+use Modules\Penugasan\Http\Requests\Penugasan\StoreLampiranRequest;
+use Modules\Penugasan\Http\Requests\Penugasan\StorePenugasanGrupRequest;
+use Modules\Penugasan\Http\Requests\Penugasan\StorePenugasanRequest;
+use Modules\Penugasan\Http\Requests\Penugasan\TerimaPenugasanRequest;
+use Modules\Penugasan\Http\Requests\Penugasan\UpdatePenugasanRequest;
 use Modules\Penugasan\Models\Penugasan;
 use Modules\Penugasan\Services\AtasanMandiriEligibility;
+use Modules\Penugasan\Services\LampiranPenugasanService;
 use Modules\Penugasan\Services\PenugasanActionService;
+use Modules\Penugasan\Services\PeriodeKinerja;
 
 /**
  * @OA\Tag(
  *     name="Penugasan",
- *     description="API Penugasan. Status: pending, proses, revisi, terlambat, selesai, ditolak. Nilai akhir = (bobot_persen x realisasi_persen / 100) x (1 - persentase_terlambat / 100)."
+ *     description="API Penugasan. Status: pending, proses, revisi, terlambat, selesai, ditolak. Deadline = tanggal + jam WIT (YYYY-MM-DD, YYYY-MM-DD HH:MM, atau YYYY-MM-DD HH:MM:SS; tanpa jam = 23:59:59). Saat diajukan Selesai, ketepatan_waktu dihitung sampai detik (tepat_waktu/terlambat, sekali terlambat tetap terlambat). Bobot dan prioritas tidak dipakai lagi; prioritas/bobot_persen yang dikirim diabaikan."
  * )
  *
  * @OA\Get(
  *     path="/penugasan",
  *     security={{"bearerAuth":{}}},
  *     tags={"Penugasan"},
- *     summary="List penugasan (filter: jenis, status, pegawai_id)",
+ *     summary="List penugasan, urut deadline terdekat (filter: jenis, status, pegawai_id, rhk_id, bulan=YYYY-MM)",
  *
  *     @OA\Parameter(name="jenis", in="query", @OA\Schema(type="string", enum={"pokok","tambahan"})),
  *     @OA\Parameter(name="status", in="query", @OA\Schema(type="string", enum={"pending","proses","revisi","terlambat","selesai","ditolak"})),
  *     @OA\Parameter(name="pegawai_id", in="query", @OA\Schema(type="integer")),
+ *     @OA\Parameter(name="rhk_id", in="query", @OA\Schema(type="string", format="uuid")),
+ *     @OA\Parameter(name="bulan", in="query", description="Bulan deadline, format YYYY-MM", @OA\Schema(type="string", example="2027-03")),
  *
  *     @OA\Response(response=200, description="OK"),
  *     @OA\Response(response=401, description="Unauthenticated")
@@ -55,20 +69,26 @@ use Modules\Penugasan\Services\PenugasanActionService;
  *         required=true,
  *
  *         @OA\JsonContent(
- *             required={"pegawai_id","jenis","prioritas","nama_tugas","deskripsi","tanggal_mulai","tanggal_selesai"},
+ *             required={"pegawai_id","jenis","nama_tugas","deskripsi","tanggal_mulai","tanggal_selesai"},
  *
  *             @OA\Property(property="pegawai_id", type="integer", example=1),
  *             @OA\Property(property="atasan_id", type="integer", example=2, description="Wajib jika pegawai_id == user login (tugas mandiri)"),
  *             @OA\Property(property="jenis", type="string", enum={"pokok","tambahan"}, example="tambahan"),
- *             @OA\Property(property="prioritas", type="string", enum={"rendah","sedang","tinggi"}, example="sedang"),
+ *             @OA\Property(property="rencana_aksi_id", type="string", format="uuid", nullable=true, description="Rencana aksi penerima di bulan deadline. Tugas pokok ASN wajib terkait sebelum diterima (boleh dipilih penerima saat terima)"),
  *             @OA\Property(property="nama_tugas", type="string", example="Menyusun laporan triwulan"),
  *             @OA\Property(property="deskripsi", type="string", example="Menyusun dan mengumpulkan laporan triwulan bidang"),
  *             @OA\Property(property="alasan_penugasan", type="string", example="Menggantikan staf yang cuti"),
  *             @OA\Property(property="tanggal_mulai", type="string", format="date", example="2026-08-01"),
- *             @OA\Property(property="tanggal_selesai", type="string", format="date", example="2026-08-15"),
+ *             @OA\Property(property="tanggal_selesai", type="string", example="2026-08-15 14:00", description="Deadline WIT; tanpa jam = 23:59:59"),
  *             @OA\Property(property="target_value", type="number", example=1),
  *             @OA\Property(property="satuan", type="string", example="dokumen"),
- *             @OA\Property(property="bobot_persen", type="number", example=15, description="Opsional — boleh diisi di awal atau ditunda sampai POST .../nilai (aturan E4)")
+ *             @OA\Property(property="lampiran", type="array", description="Lampiran referensi opsional (maks. 10)", @OA\Items(
+ *                 @OA\Property(property="jenis", type="string", enum={"berkas","folder","link"}),
+ *                 @OA\Property(property="judul", type="string"),
+ *                 @OA\Property(property="url", type="string"),
+ *                 @OA\Property(property="td_file_id", type="string", format="uuid"),
+ *                 @OA\Property(property="td_folder_id", type="string", format="uuid")
+ *             ))
  *         )
  *     ),
  *
@@ -115,7 +135,7 @@ use Modules\Penugasan\Services\PenugasanActionService;
  *     path="/penugasan/{id}/approve-mandiri",
  *     security={{"bearerAuth":{}}},
  *     tags={"Penugasan"},
- *     summary="Atasan terpilih menyetujui tugas mandiri (pending -> proses). prioritas opsional (override), bobot_persen/tanggal_mulai/deadline_terbaru opsional",
+ *     summary="Atasan terpilih menyetujui tugas mandiri (pending -> proses). tanggal_mulai, deadline_terbaru, dan rencana_aksi_id opsional (atasan boleh mengubah kaitan rencana aksi). Tugas pokok ASN wajib sudah terkait rencana aksi",
  *
  *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string")),
  *
@@ -141,9 +161,11 @@ use Modules\Penugasan\Services\PenugasanActionService;
  *     path="/penugasan/{id}/terima",
  *     security={{"bearerAuth":{}}},
  *     tags={"Penugasan"},
- *     summary="Pegawai menerima penugasan bukan-mandiri (pending -> proses)",
+ *     summary="Pegawai menerima penugasan bukan-mandiri (pending -> proses). Tugas pokok ASN yang belum terkait wajib menyertakan rencana_aksi_id",
  *
  *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string")),
+ *
+ *     @OA\RequestBody(required=false, @OA\JsonContent(@OA\Property(property="rencana_aksi_id", type="string", format="uuid", nullable=true))),
  *
  *     @OA\Response(response=200, description="OK"),
  *     @OA\Response(response=403, description="Tidak memiliki izin"),
@@ -218,7 +240,7 @@ use Modules\Penugasan\Services\PenugasanActionService;
  *     @OA\RequestBody(
  *         required=true,
  *
- *         @OA\JsonContent(required={"catatan_revisi","deadline_baru"}, @OA\Property(property="catatan_revisi", type="string"), @OA\Property(property="deadline_baru", type="string", format="date"))
+ *         @OA\JsonContent(required={"catatan_revisi","deadline_baru"}, @OA\Property(property="catatan_revisi", type="string"), @OA\Property(property="deadline_baru", type="string", example="2026-08-20 10:00", description="Tanpa jam = 23:59:59 WIT"))
  *     ),
  *
  *     @OA\Response(response=200, description="OK"),
@@ -230,9 +252,16 @@ use Modules\Penugasan\Services\PenugasanActionService;
  *     path="/penugasan/{id}/perpanjangan-waktu",
  *     security={{"bearerAuth":{}}},
  *     tags={"Penugasan"},
- *     summary="Pegawai mengajukan perpanjangan waktu (maks. 3x disetujui), wajib alasan_pengajuan",
+ *     summary="Pegawai mengajukan perpanjangan waktu (maks. 3x disetujui), wajib alasan_pengajuan. deadline_diminta harus setelah deadline terbaru (sampai detik)",
  *
  *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string")),
+ *
+ *     @OA\RequestBody(required=true, @OA\JsonContent(
+ *         required={"deadline_diminta","alasan_pengajuan"},
+ *
+ *         @OA\Property(property="deadline_diminta", type="string", example="2026-08-20 16:00", description="Tanpa jam = 23:59:59 WIT"),
+ *         @OA\Property(property="alasan_pengajuan", type="string")
+ *     )),
  *
  *     @OA\Response(response=201, description="Created"),
  *     @OA\Response(response=403, description="Tidak memiliki izin"),
@@ -277,6 +306,58 @@ use Modules\Penugasan\Services\PenugasanActionService;
  * )
  *
  * @OA\Post(
+ *     path="/penugasan/{id}/rencana-aksi",
+ *     security={{"bearerAuth":{}}},
+ *     tags={"Penugasan"},
+ *     summary="Penerima ASN mengaitkan atau memilih ulang rencana aksinya (anggota grup, atau setelah deadline pindah bulan). null melepas kaitan selama tugas masih pending",
+ *
+ *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string")),
+ *
+ *     @OA\RequestBody(required=true, @OA\JsonContent(required={"rencana_aksi_id"}, @OA\Property(property="rencana_aksi_id", type="string", format="uuid", nullable=true))),
+ *
+ *     @OA\Response(response=200, description="OK"),
+ *     @OA\Response(response=403, description="Tidak memiliki izin"),
+ *     @OA\Response(response=422, description="Rencana aksi bukan milik penerima, beda bulan deadline, atau SKP belum sesuai")
+ * )
+ *
+ * @OA\Post(
+ *     path="/penugasan/{id}/lampiran",
+ *     security={{"bearerAuth":{}}},
+ *     tags={"Penugasan"},
+ *     summary="Pemberi tugas menambah lampiran referensi (berkas/folder Terminal Data atau link). Pada grup berlaku untuk semua anggota",
+ *
+ *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string")),
+ *
+ *     @OA\RequestBody(required=true, @OA\JsonContent(
+ *         required={"jenis"},
+ *
+ *         @OA\Property(property="jenis", type="string", enum={"berkas","folder","link"}),
+ *         @OA\Property(property="judul", type="string", description="Wajib untuk link"),
+ *         @OA\Property(property="url", type="string", description="Wajib untuk link"),
+ *         @OA\Property(property="td_file_id", type="string", format="uuid", description="Wajib untuk berkas"),
+ *         @OA\Property(property="td_folder_id", type="string", format="uuid", description="Wajib untuk folder")
+ *     )),
+ *
+ *     @OA\Response(response=201, description="Created"),
+ *     @OA\Response(response=403, description="Tidak memiliki izin"),
+ *     @OA\Response(response=422, description="Validasi gagal")
+ * )
+ *
+ * @OA\Delete(
+ *     path="/penugasan/{id}/lampiran/{lampiran}",
+ *     security={{"bearerAuth":{}}},
+ *     tags={"Penugasan"},
+ *     summary="Pemberi tugas menghapus lampiran referensi",
+ *
+ *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string")),
+ *     @OA\Parameter(name="lampiran", in="path", required=true, @OA\Schema(type="string")),
+ *
+ *     @OA\Response(response=200, description="OK"),
+ *     @OA\Response(response=403, description="Tidak memiliki izin"),
+ *     @OA\Response(response=404, description="Lampiran tidak ditemukan")
+ * )
+ *
+ * @OA\Post(
  *     path="/penugasan/berikan-tugas-grup",
  *     security={{"bearerAuth":{}}},
  *     tags={"Penugasan"},
@@ -286,11 +367,13 @@ use Modules\Penugasan\Services\PenugasanActionService;
  *         required=true,
  *
  *         @OA\JsonContent(
- *             required={"pegawai_ids","mode_grup","jenis","prioritas","nama_tugas","deskripsi","tanggal_mulai","tanggal_selesai"},
+ *             required={"pegawai_ids","mode_grup","jenis","nama_tugas","deskripsi","tanggal_mulai","tanggal_selesai"},
  *
  *             @OA\Property(property="pegawai_ids", type="array", @OA\Items(type="integer"), example={2,3,4}),
  *             @OA\Property(property="mode_grup", type="string", enum={"kolektif","per_orang"}),
- *             @OA\Property(property="koordinator_id", type="integer", description="Wajib jika mode_grup = kolektif")
+ *             @OA\Property(property="koordinator_id", type="integer", description="Wajib jika mode_grup = kolektif"),
+ *             @OA\Property(property="rencana_aksi_ids", type="object", description="Map pegawai_id => rencana_aksi_id (opsional, per anggota)", example={"2":"9d6c...","3":null}),
+ *             @OA\Property(property="tanggal_selesai", type="string", example="2026-08-15 14:00")
  *         )
  *     ),
  *
@@ -334,7 +417,7 @@ class PenugasanController extends Controller
     {
         $user = $request->user();
 
-        $query = Penugasan::with(['pegawai:id,nama', 'pemberiTugas:id,nama', 'validator:id,nama']);
+        $query = Penugasan::with(['pegawai:id,nama', 'pemberiTugas:id,nama', 'validator:id,nama', 'rencanaAksi.rhk:id,urutan,jenis,teks_rhk']);
 
         // Default: hanya penugasan milik sendiri atau yang diberikan sendiri,
         // kecuali eksplisit filter pegawai_id oleh atasan yang berhak.
@@ -354,7 +437,16 @@ class PenugasanController extends Controller
             $query->where('status', $request->string('status'));
         }
 
-        $data = $query->orderByDesc('tanggal_mulai')->paginate($request->integer('per_page', 20));
+        if ($request->filled('rhk_id')) {
+            $query->whereHas('rencanaAksi', fn ($q) => $q->where('rhk_id', $request->string('rhk_id')));
+        }
+
+        if (preg_match('/^(\d{4})-(\d{2})$/', (string) $request->get('bulan'), $periode)) {
+            $query->whereBetween('deadline_terbaru', app(PeriodeKinerja::class)->rentang((int) $periode[1], (int) $periode[2]));
+        }
+
+        // FR-2.8: diurutkan dari deadline terdekat.
+        $data = $query->orderBy('deadline_terbaru')->orderBy('created_at')->paginate($request->integer('per_page', 20));
 
         return response()->json([
             'status' => true,
@@ -363,10 +455,10 @@ class PenugasanController extends Controller
         ]);
     }
 
-    public function store(Request $request)
+    public function store(StorePenugasanRequest $request)
     {
         try {
-            $validated = $request->validate(PenugasanActionService::aturanBuat());
+            $validated = $request->validated();
 
             $penugasan = $this->actionService->buat($validated, $request->user());
 
@@ -393,10 +485,10 @@ class PenugasanController extends Controller
     /**
      * Beri satu tugas ke lebih dari satu pegawai sekaligus (aturan bisnis §1.D).
      */
-    public function berikanTugasGrup(Request $request)
+    public function berikanTugasGrup(StorePenugasanGrupRequest $request)
     {
         try {
-            $validated = $request->validate(PenugasanActionService::aturanBuatGrup());
+            $validated = $request->validated();
 
             $rows = $this->actionService->buatGrup($validated, $request->user());
 
@@ -436,6 +528,7 @@ class PenugasanController extends Controller
                 'eviden', 'progress' => fn ($q) => $q->orderByDesc('tanggal'),
                 'historyRevisi' => fn ($q) => $q->orderByDesc('revisi_ke'),
                 'perpanjanganWaktu' => fn ($q) => $q->orderByDesc('created_at'),
+                'rencanaAksi.rhk:id,skp_id,urutan,jenis,teks_rhk', 'lampiran',
             ])->findOrFail($id);
 
             $this->authorize('view', $penugasan);
@@ -460,11 +553,11 @@ class PenugasanController extends Controller
         }
     }
 
-    public function update(Request $request, string $id)
+    public function update(UpdatePenugasanRequest $request, string $id)
     {
         try {
             $penugasan = Penugasan::findOrFail($id);
-            $validated = $request->validate(PenugasanActionService::aturanPerbarui());
+            $validated = $request->validated();
 
             $penugasan = $this->actionService->perbarui($penugasan, $validated, $request->user());
 
@@ -496,11 +589,11 @@ class PenugasanController extends Controller
         }
     }
 
-    public function terima(Request $request, string $id)
+    public function terima(TerimaPenugasanRequest $request, string $id)
     {
         try {
             $penugasan = Penugasan::findOrFail($id);
-            $penugasan = $this->actionService->terima($penugasan, $request->user());
+            $penugasan = $this->actionService->terima($penugasan, $request->user(), $request->validated('rencana_aksi_id'));
 
             return response()->json(['status' => true, 'message' => 'Penugasan diterima dan mulai dikerjakan', 'data' => $penugasan]);
         } catch (ModelNotFoundException $e) {
@@ -583,14 +676,11 @@ class PenugasanController extends Controller
     /**
      * Atasan memberi revisi pasca-Selesai, hanya sebelum dinilai (aturan E8).
      */
-    public function revisi(Request $request, string $id)
+    public function revisi(RevisiPenugasanRequest $request, string $id)
     {
         try {
             $penugasan = Penugasan::findOrFail($id);
-            $validated = $request->validate([
-                'catatan_revisi' => 'required|string',
-                'deadline_baru' => 'required|date|after:today',
-            ]);
+            $validated = $request->validated();
 
             $penugasan = $this->actionService->revisi($penugasan, $validated, $request->user());
 
@@ -607,16 +697,11 @@ class PenugasanController extends Controller
     /**
      * Atasan terpilih menyetujui tugas mandiri (pending -> proses).
      */
-    public function approveMandiri(Request $request, string $id)
+    public function approveMandiri(ApproveMandiriRequest $request, string $id)
     {
         try {
             $penugasan = Penugasan::findOrFail($id);
-            $validated = $request->validate([
-                'prioritas' => 'sometimes|in:'.implode(',', Penugasan::PRIORITASES),
-                'bobot_persen' => 'sometimes|numeric|min:0|max:100',
-                'tanggal_mulai' => 'sometimes|date',
-                'deadline_terbaru' => 'sometimes|date',
-            ]);
+            $validated = $request->validated();
 
             $penugasan = $this->actionService->approveMandiri($penugasan, $validated, $request->user());
 
@@ -656,14 +741,11 @@ class PenugasanController extends Controller
     /**
      * Pegawai mengajukan perpanjangan waktu (aturan E7), maks. 3x disetujui.
      */
-    public function ajukanPerpanjangan(Request $request, string $id)
+    public function ajukanPerpanjangan(AjukanPerpanjanganRequest $request, string $id)
     {
         try {
             $penugasan = Penugasan::findOrFail($id);
-            $validated = $request->validate([
-                'deadline_diminta' => 'required|date|after:'.($penugasan->deadline_terbaru?->toDateString() ?? $penugasan->tanggal_selesai->toDateString()),
-                'alasan_pengajuan' => 'required|string',
-            ]);
+            $validated = $request->validated();
 
             $pengajuan = $this->actionService->ajukanPerpanjangan($penugasan, $validated, $request->user());
 
@@ -693,24 +775,21 @@ class PenugasanController extends Controller
         }
     }
 
-    public function setujuiPerpanjangan(Request $request, string $id, string $perpanjanganId)
+    public function setujuiPerpanjangan(PutuskanPerpanjanganRequest $request, string $id, string $perpanjanganId)
     {
         return $this->putuskanPerpanjangan($request, $id, $perpanjanganId, disetujui: true);
     }
 
-    public function tolakPerpanjangan(Request $request, string $id, string $perpanjanganId)
+    public function tolakPerpanjangan(PutuskanPerpanjanganRequest $request, string $id, string $perpanjanganId)
     {
         return $this->putuskanPerpanjangan($request, $id, $perpanjanganId, disetujui: false);
     }
 
-    private function putuskanPerpanjangan(Request $request, string $id, string $perpanjanganId, bool $disetujui)
+    private function putuskanPerpanjangan(PutuskanPerpanjanganRequest $request, string $id, string $perpanjanganId, bool $disetujui)
     {
         try {
             $penugasan = Penugasan::findOrFail($id);
-
-            $validated = $disetujui
-                ? $request->validate(['deadline_disetujui' => 'required|date', 'catatan_atasan' => 'nullable|string'])
-                : $request->validate(['catatan_atasan' => 'nullable|string']);
+            $validated = $request->validated();
 
             $pengajuan = $this->actionService->putuskanPerpanjangan($penugasan, $perpanjanganId, $disetujui, $validated, $request->user());
 
@@ -745,6 +824,51 @@ class PenugasanController extends Controller
             return response()->json(['status' => false, 'message' => 'Tidak memiliki izin untuk melakukan aksi ini', 'data' => null], 403);
         } catch (ValidationException $e) {
             return response()->json(['status' => false, 'message' => 'Validasi gagal', 'data' => $e->errors()], 422);
+        }
+    }
+
+    /**
+     * FR-2.6 / plan E2 §3.4: penerima mengaitkan atau memilih ulang rencana aksinya.
+     */
+    public function kaitkanRencanaAksi(KaitkanRencanaAksiRequest $request, string $id)
+    {
+        try {
+            $penugasan = $this->actionService->kaitkanRencanaAksi(Penugasan::findOrFail($id), $request->validated('rencana_aksi_id'), $request->user());
+
+            return response()->json(['status' => true, 'message' => 'Kaitan rencana aksi disimpan', 'data' => $penugasan]);
+        } catch (ModelNotFoundException $e) {
+            return response()->json(['status' => false, 'message' => 'Penugasan tidak ditemukan', 'data' => null], 404);
+        } catch (AuthorizationException $e) {
+            return response()->json(['status' => false, 'message' => 'Tidak memiliki izin untuk melakukan aksi ini', 'data' => null], 403);
+        } catch (ValidationException $e) {
+            return response()->json(['status' => false, 'message' => 'Validasi gagal', 'data' => $e->errors()], 422);
+        }
+    }
+
+    public function tambahLampiran(StoreLampiranRequest $request, string $id, LampiranPenugasanService $lampiranService)
+    {
+        try {
+            $lampiran = $lampiranService->tambah(Penugasan::findOrFail($id), $request->validated(), $request->user());
+
+            return response()->json(['status' => true, 'message' => 'Lampiran ditambahkan', 'data' => $lampiran->first()], 201);
+        } catch (ModelNotFoundException $e) {
+            return response()->json(['status' => false, 'message' => 'Penugasan tidak ditemukan', 'data' => null], 404);
+        } catch (AuthorizationException $e) {
+            return response()->json(['status' => false, 'message' => 'Tidak memiliki izin untuk melakukan aksi ini', 'data' => null], 403);
+        }
+    }
+
+    public function hapusLampiran(Request $request, string $id, string $lampiranId, LampiranPenugasanService $lampiranService)
+    {
+        try {
+            $penugasan = Penugasan::findOrFail($id);
+            $lampiranService->hapus($penugasan, $penugasan->lampiran()->findOrFail($lampiranId), $request->user());
+
+            return response()->json(['status' => true, 'message' => 'Lampiran dihapus', 'data' => null]);
+        } catch (ModelNotFoundException $e) {
+            return response()->json(['status' => false, 'message' => 'Lampiran tidak ditemukan', 'data' => null], 404);
+        } catch (AuthorizationException $e) {
+            return response()->json(['status' => false, 'message' => 'Tidak memiliki izin untuk melakukan aksi ini', 'data' => null], 403);
         }
     }
 }

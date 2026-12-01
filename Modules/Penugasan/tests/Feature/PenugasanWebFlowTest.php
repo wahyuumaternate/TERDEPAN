@@ -89,7 +89,6 @@ class PenugasanWebFlowTest extends TestCase
             'pemberi_tugas_id' => $this->atasan->id,
             'is_mandiri' => false,
             'jenis' => 'tambahan',
-            'prioritas' => 'tinggi',
             'nama_tugas' => 'Tugas Polling Uji',
             'deskripsi' => 'x',
             'tanggal_mulai' => now(),
@@ -142,7 +141,6 @@ class PenugasanWebFlowTest extends TestCase
         $response = $this->actingAs($this->atasan)->post(route('penugasan.store'), [
             'pegawai_id' => $this->bawahan->id,
             'jenis' => 'tambahan',
-            'prioritas' => 'sedang',
             'nama_tugas' => 'Tugas Uji Alur',
             'deskripsi' => 'Deskripsi tugas uji',
             'tanggal_mulai' => now()->toDateString(),
@@ -185,10 +183,12 @@ class PenugasanWebFlowTest extends TestCase
             ->assertJson(['success' => true]);
         $this->assertSame('selesai', $penugasan->fresh()->status);
 
-        // 6. Atasan menilai (POST penugasan.nilai, bukan tim.validasi-tugas lagi)
+        // 6. Atasan menilai (POST penugasan.nilai). Sejak E2 bobot tidak diisi saat membuat tugas,
+        // jadi alur nilai lama (sampai E4) meminta bobot saat menilai.
         $nilaiResponse = $this->actingAs($this->atasan)
             ->post(route('penugasan.nilai', $penugasan->id), [
                 'realisasi_persen' => 90,
+                'bobot_persen' => 50,
             ]);
         $nilaiResponse->assertJson(['success' => true]);
 
@@ -225,7 +225,6 @@ class PenugasanWebFlowTest extends TestCase
             'pegawai_ids' => [$this->bawahan->id, $bawahan2->id],
             'mode_grup' => 'per_orang',
             'jenis' => 'tambahan',
-            'prioritas' => 'sedang',
             'nama_tugas' => 'Tugas Grup Uji',
             'deskripsi' => 'Deskripsi',
             'tanggal_mulai' => now()->toDateString(),
@@ -242,7 +241,6 @@ class PenugasanWebFlowTest extends TestCase
             'pegawai_id' => $this->bawahan->id,
             'atasan_id' => $this->atasan->id,
             'jenis' => 'tambahan',
-            'prioritas' => 'sedang',
             'nama_tugas' => 'Tugas Mandiri Uji',
             'deskripsi' => 'Deskripsi',
             'tanggal_mulai' => now()->toDateString(),
@@ -274,7 +272,6 @@ class PenugasanWebFlowTest extends TestCase
             'pemberi_tugas_id' => $this->atasan->id,
             'is_mandiri' => false,
             'jenis' => 'tambahan',
-            'prioritas' => 'sedang',
             'nama_tugas' => 'Tugas Revisi Tanpa Progress',
             'deskripsi' => 'x',
             'tanggal_mulai' => now()->subDays(5),
@@ -304,7 +301,6 @@ class PenugasanWebFlowTest extends TestCase
             'pemberi_tugas_id' => $this->atasan->id,
             'is_mandiri' => false,
             'jenis' => 'tambahan',
-            'prioritas' => 'sedang',
             'nama_tugas' => 'Tugas Preview',
             'deskripsi' => 'x',
             'tanggal_mulai' => now()->subDays(3),
@@ -337,7 +333,6 @@ class PenugasanWebFlowTest extends TestCase
             'pemberi_tugas_id' => $this->atasan->id,
             'is_mandiri' => false,
             'jenis' => 'tambahan',
-            'prioritas' => 'sedang',
             'nama_tugas' => 'Tugas Meta Uji',
             'deskripsi' => 'x',
             'tanggal_mulai' => now(),
@@ -377,7 +372,6 @@ class PenugasanWebFlowTest extends TestCase
             'pemberi_tugas_id' => $this->atasan->id,
             'is_mandiri' => false,
             'jenis' => 'tambahan',
-            'prioritas' => 'sedang',
             'nama_tugas' => 'Tugas Layout Uji',
             'deskripsi' => 'x',
             'tanggal_mulai' => now(),

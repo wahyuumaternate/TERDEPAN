@@ -57,6 +57,12 @@ class RencanaAksiService
     {
         $this->pastikanBisaDiubah($rencanaAksi->rhk->skp, $rencanaAksi->bulan);
 
+        if ($rencanaAksi->penugasan()->withTrashed()->exists()) {
+            throw ValidationException::withMessages([
+                'bulan' => 'Rencana aksi ini tidak dapat dihapus karena sudah dikaitkan ke penugasan.',
+            ]);
+        }
+
         $rencanaAksi->delete();
     }
 

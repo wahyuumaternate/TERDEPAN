@@ -9,12 +9,12 @@ class TandaiTugasTerlambat extends Command
 {
     protected $signature = 'penugasan:tandai-terlambat';
 
-    protected $description = 'Tandai tugas Proses/Revisi yang sudah melewati deadline_terbaru sebagai Terlambat (aturan E7)';
+    protected $description = 'Tandai tugas Proses/Revisi yang sudah melewati deadline_terbaru sebagai Terlambat (NFR-12: dibandingkan tanggal dan jam, dijalankan tiap 5 menit)';
 
     public function handle(): int
     {
         $jumlah = Penugasan::whereIn('status', [Penugasan::STATUS_PROSES, Penugasan::STATUS_REVISI])
-            ->whereDate('deadline_terbaru', '<', now()->toDateString())
+            ->where('deadline_terbaru', '<', now())
             ->update(['status' => Penugasan::STATUS_TERLAMBAT]);
 
         $this->info("Menandai {$jumlah} tugas sebagai Terlambat.");

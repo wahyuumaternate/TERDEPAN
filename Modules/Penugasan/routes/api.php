@@ -23,6 +23,9 @@ Route::middleware(['auth:sanctum'])->prefix('v1')->group(function () {
         Route::post('/nilai', [PenugasanController::class, 'nilai'])->name('penugasan.nilai');
         Route::post('/revisi', [PenugasanController::class, 'revisi'])->name('penugasan.revisi');
         Route::post('/progress', [PenugasanController::class, 'updateProgress'])->name('penugasan.progress');
+        Route::post('/rencana-aksi', [PenugasanController::class, 'kaitkanRencanaAksi'])->name('penugasan.kaitkan-rencana-aksi');
+        Route::post('/lampiran', [PenugasanController::class, 'tambahLampiran'])->name('penugasan.lampiran.store');
+        Route::delete('/lampiran/{lampiran}', [PenugasanController::class, 'hapusLampiran'])->name('penugasan.lampiran.destroy');
 
         Route::get('/perpanjangan-waktu', [PenugasanController::class, 'riwayatPerpanjangan'])->name('penugasan.perpanjangan-waktu.index');
         Route::post('/perpanjangan-waktu', [PenugasanController::class, 'ajukanPerpanjangan'])->name('penugasan.perpanjangan-waktu.ajukan');

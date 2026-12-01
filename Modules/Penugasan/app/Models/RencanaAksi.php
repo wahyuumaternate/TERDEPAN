@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Penugasan\Database\Factories\RencanaAksiFactory;
 
 /**
@@ -39,6 +40,14 @@ class RencanaAksi extends Model
     public function rhk(): BelongsTo
     {
         return $this->belongsTo(Rhk::class);
+    }
+
+    /**
+     * Penugasan yang dikaitkan ke rencana aksi ini (PRD FR-2.2).
+     */
+    public function penugasan(): HasMany
+    {
+        return $this->hasMany(Penugasan::class, 'rencana_aksi_id');
     }
 
     /**

@@ -1,11 +1,15 @@
 @extends('layouts.main')
 
 @php
-    $prioritasBadgeMap = [
-        'rendah' => 'bg-secondary',
-        'sedang' => 'bg-info text-dark',
-        'tinggi' => 'bg-danger',
-    ];
+    $warnaKategori = match ($penugasan->kategoriKinerja()) {
+        'rhk_utama' => 'bg-primary-subtle text-primary-emphasis',
+        'rhk_tambahan' => 'bg-info-subtle text-info-emphasis',
+        'belum_terkait' => 'bg-warning-subtle text-warning-emphasis',
+        default => 'bg-secondary-subtle text-secondary-emphasis',
+    };
+    $perluPilihRencanaAksiSaatTerima = $penugasan->wajibRencanaAksi() && $penugasan->rencana_aksi_id === null;
+    $perluRencanaAksiSaatSetuju = $penugasan->wajibRencanaAksi();
+    $deadlineBerubah = $penugasan->deadline_terbaru && $penugasan->tanggal_selesai && ! $penugasan->deadline_terbaru->equalTo($penugasan->tanggal_selesai);
 
     $warnaStatus = match ($penugasan->status) {
         'pending' => 'bg-secondary',
@@ -33,7 +37,6 @@
     // data lama, akar masalahnya sudah diperbaiki di PenugasanActionService::submit().
     // Cast ke float supaya nol di belakang koma dari kolom decimal (mis. "70.00") tidak ikut tampil.
     $progressTampil = $penugasan->status === 'selesai' ? 100 : (float) $penugasan->progress_persen;
-    $bobotTampil = $penugasan->bobot_persen !== null ? (float) $penugasan->bobot_persen : null;
 
     $isPegawai = auth()->id() === $penugasan->pegawai_id;
     $bukanKoordinatorGrupKolektif = $penugasan->mode_grup === 'kolektif' && ! $penugasan->is_koordinator;
@@ -95,9 +98,14 @@
                                                 <i class="bi bi-people me-1"></i>{{ $penugasan->mode_grup === 'kolektif' ? 'Kolektif' : 'Per Orang' }}{{ $penugasan->is_koordinator ? ' (Koordinator)' : '' }}
                                             </span>
                                         @endif
-                                        <span class="badge {{ $prioritasBadgeMap[$penugasan->prioritas] ?? 'bg-secondary' }}">
-                                            <i class="bi bi-flag me-1"></i>{{ ucfirst($penugasan->prioritas) }}
+                                        <span class="badge {{ $warnaKategori }}">
+                                            <i class="bi bi-diagram-3 me-1"></i>{{ $penugasan->kategoriKinerjaLabel() }}
                                         </span>
+                                        @if ($penugasan->ketepatan_waktu)
+                                            <span class="badge {{ $penugasan->ketepatan_waktu->value === 'terlambat' ? 'bg-danger-subtle text-danger-emphasis' : 'bg-success-subtle text-success-emphasis' }}">
+                                                <i class="bi bi-stopwatch me-1"></i>{{ $penugasan->ketepatan_waktu->label() }}{{ $penugasan->lamaTerlambatLabel() ? ' · '.$penugasan->lamaTerlambatLabel() : '' }}
+                                            </span>
+                                        @endif
                                     </div>
                                     <h4 class="fw-bold mb-0">{{ $penugasan->nama_tugas }}</h4>
                                 </div>
@@ -130,7 +138,7 @@
                             <h6 class="card-title text-uppercase text-muted mb-3"><i class="bi bi-lightning-charge me-1"></i>Aksi</h6>
                             <div class="d-flex flex-wrap gap-2">
                                 @if ($izin['terima'] && ! $bukanKoordinatorGrupKolektif)
-                                    <button class="btn btn-success btn-sm" onclick="aksiSederhana('terima', 'Penugasan diterima')">
+                                    <button class="btn btn-success btn-sm" @if ($perluPilihRencanaAksiSaatTerima) data-bs-toggle="modal" data-bs-target="#terimaModal" @else onclick="aksiSederhana('terima', 'Penugasan diterima')" @endif>
                                         <i class="bi bi-check-circle me-1"></i>Terima Tugas
                                     </button>
                                 @endif
@@ -228,18 +236,18 @@
                                     </div>
                                 </div>
                                 <div class="col-md-4 info-tile">
-                                    <div class="info-tile-icon"><i class="bi bi-flag"></i></div>
-                                    <div class="flex-grow-1">
-                                        <small class="text-muted d-block">Prioritas</small>
-                                        @if ($izin['update'] && in_array($penugasan->status, ['pending', 'proses']))
-                                            <select class="form-select form-select-sm mt-1" style="max-width: 160px"
-                                                onchange="updatePrioritas(this.value)">
-                                                @foreach (['rendah', 'sedang', 'tinggi'] as $p)
-                                                    <option value="{{ $p }}" {{ $penugasan->prioritas === $p ? 'selected' : '' }}>{{ ucfirst($p) }}</option>
-                                                @endforeach
-                                            </select>
+                                    <div class="info-tile-icon"><i class="bi bi-stopwatch"></i></div>
+                                    <div>
+                                        <small class="text-muted d-block">Ketepatan Waktu</small>
+                                        @if ($penugasan->ketepatan_waktu)
+                                            <div class="fw-semibold {{ $penugasan->ketepatan_waktu->value === 'terlambat' ? 'text-danger-emphasis' : 'text-success-emphasis' }}">
+                                                {{ $penugasan->ketepatan_waktu->label() }}
+                                            </div>
+                                            @if ($penugasan->lamaTerlambatLabel())
+                                                <small class="text-muted">Lewat {{ $penugasan->lamaTerlambatLabel() }} ({{ $penugasan->hari_terlambat }} hari)</small>
+                                            @endif
                                         @else
-                                            <div class="fw-semibold">{{ ucfirst($penugasan->prioritas) }}</div>
+                                            <div class="text-muted small">Dihitung saat diajukan Selesai</div>
                                         @endif
                                     </div>
                                 </div>
@@ -255,10 +263,10 @@
                                     <div>
                                         <small class="text-muted d-block">Deadline</small>
                                         <div class="fw-semibold">
-                                            {{ optional($penugasan->deadline_terbaru)->format('d M Y') }}
-                                            @if ($penugasan->deadline_terbaru && ! $penugasan->deadline_terbaru->isSameDay($penugasan->tanggal_selesai))
-                                                <span class="badge bg-warning bg-opacity-25 text-warning-emphasis">
-                                                    Diperbarui dari {{ $penugasan->tanggal_selesai->format('d M Y') }}
+                                            {{ $penugasan->deadlineLabel() }}
+                                            @if ($deadlineBerubah)
+                                                <span class="badge bg-warning-subtle text-warning-emphasis">
+                                                    Diperbarui dari {{ \Modules\Penugasan\Models\Penugasan::formatDeadline($penugasan->tanggal_selesai) }}
                                                 </span>
                                             @endif
                                         </div>
@@ -274,21 +282,6 @@
                                     </div>
                                 @endif
                                 <div class="col-md-4 info-tile">
-                                    <div class="info-tile-icon"><i class="bi bi-percent"></i></div>
-                                    <div class="flex-grow-1">
-                                        <small class="text-muted d-block">Bobot</small>
-                                        @if ($izin['update'] && $penugasan->realisasi_persen === null)
-                                            <div class="input-group input-group-sm mt-1" style="max-width: 160px">
-                                                <input type="number" class="form-control" id="bobotInput" min="0" max="100"
-                                                    step="0.01" value="{{ $bobotTampil }}">
-                                                <button class="btn btn-outline-secondary" onclick="updateBobot()">Simpan</button>
-                                            </div>
-                                        @else
-                                            <div class="fw-semibold">{{ $bobotTampil ?? '-' }}%</div>
-                                        @endif
-                                    </div>
-                                </div>
-                                <div class="col-md-4 info-tile">
                                     <div class="info-tile-icon"><i class="bi bi-speedometer2"></i></div>
                                     <div class="flex-grow-1">
                                         <small class="text-muted d-block">Progress</small>
@@ -303,6 +296,9 @@
                             </div>
                         </div>
                     </div>
+
+                    @include('penugasan::penugasan.partials.detail-kaitan-kinerja')
+                    @include('penugasan::penugasan.partials.detail-lampiran')
 
                     <!-- Penilaian -->
                     @if ($penugasan->status === 'selesai')
@@ -376,7 +372,7 @@
                                             <p class="mb-1 small">{{ $entri['item']->catatan_revisi }}</p>
                                             <small class="text-muted">
                                                 Oleh: {{ $entri['item']->direvisiOleh->nama ?? '-' }} •
-                                                Deadline baru: {{ optional($entri['item']->deadline_revisi)->format('d M Y') }}
+                                                Deadline baru: {{ \Modules\Penugasan\Models\Penugasan::formatDeadline($entri['item']->deadline_revisi) }}
                                             </small>
                                         @endif
                                     </div>
@@ -431,9 +427,9 @@
                                             <span class="badge {{ $warnaPengajuan }}">{{ ucfirst($pengajuan->status) }}</span>
                                         </div>
                                         <small class="text-muted d-block">
-                                            Minta sampai {{ optional($pengajuan->deadline_diminta)->format('d M Y') }}
+                                            Minta sampai {{ \Modules\Penugasan\Models\Penugasan::formatDeadline($pengajuan->deadline_diminta) }}
                                             @if ($pengajuan->deadline_disetujui)
-                                                → disetujui sampai {{ $pengajuan->deadline_disetujui->format('d M Y') }}
+                                                → disetujui sampai {{ \Modules\Penugasan\Models\Penugasan::formatDeadline($pengajuan->deadline_disetujui) }}
                                             @endif
                                         </small>
                                         <p class="small mb-0 mt-1">{{ $pengajuan->alasan_pengajuan }}</p>
@@ -542,9 +538,17 @@
                     <p class="small text-muted">
                         Pengajuan disetujui sejauh ini: {{ $penugasan->perpanjanganWaktu->where('status', 'disetujui')->count() }} dari maks. 3x.
                     </p>
-                    <div class="mb-3">
-                        <label class="form-label">Deadline Baru yang Diminta <span class="text-danger">*</span></label>
-                        <input type="date" class="form-control" id="deadlineDiminta" required>
+                    <p class="small mb-2">Deadline saat ini: <strong>{{ $penugasan->deadlineLabel() }}</strong></p>
+                    <div class="row g-2 mb-3">
+                        <div class="col-7">
+                            <label class="form-label">Deadline Baru yang Diminta <span class="text-danger">*</span></label>
+                            <input type="date" class="form-control" id="deadlineDiminta" required>
+                        </div>
+                        <div class="col-5">
+                            <label class="form-label">Jam <span class="text-muted small">(opsional)</span></label>
+                            <input type="time" class="form-control" id="jamDiminta" placeholder="23:59">
+                        </div>
+                        <div class="form-text">Tanpa jam berarti 23.59 WIT.</div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Alasan Pengajuan <span class="text-danger">*</span></label>
@@ -571,14 +575,21 @@
                     <div class="modal-body">
                         <p class="small">
                             {{ $penugasan->pegawai->nama }} meminta perpanjangan sampai
-                            <strong>{{ optional($pengajuanMenunggu->deadline_diminta)->format('d M Y') }}</strong>.
+                            <strong>{{ \Modules\Penugasan\Models\Penugasan::formatDeadline($pengajuanMenunggu->deadline_diminta) }}</strong>.
                         </p>
                         <p class="small text-muted">{{ $pengajuanMenunggu->alasan_pengajuan }}</p>
-                        <div class="mb-3">
-                            <label class="form-label">Deadline yang Disetujui <span class="text-danger">*</span></label>
-                            <input type="date" class="form-control" id="deadlineDisetujui"
-                                value="{{ optional($pengajuanMenunggu->deadline_diminta)->format('Y-m-d') }}" required>
-                            <small class="text-muted">Boleh diubah berbeda dari yang diminta pegawai.</small>
+                        <div class="row g-2 mb-3">
+                            <div class="col-7">
+                                <label class="form-label">Deadline yang Disetujui <span class="text-danger">*</span></label>
+                                <input type="date" class="form-control" id="deadlineDisetujui"
+                                    value="{{ optional($pengajuanMenunggu->deadline_diminta)->format('Y-m-d') }}" required>
+                            </div>
+                            <div class="col-5">
+                                <label class="form-label">Jam</label>
+                                <input type="time" class="form-control" id="jamDisetujui"
+                                    value="{{ optional($pengajuanMenunggu->deadline_diminta)->format('H:i') }}">
+                            </div>
+                            <small class="text-muted">Boleh diubah berbeda dari yang diminta pegawai. Tanpa jam berarti 23.59 WIT.</small>
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Catatan (opsional)</label>
@@ -608,9 +619,16 @@
                             <label class="form-label">Catatan Revisi <span class="text-danger">*</span></label>
                             <textarea class="form-control" id="catatanRevisi" rows="3" required></textarea>
                         </div>
-                        <div class="mb-3">
-                            <label class="form-label">Deadline Baru <span class="text-danger">*</span></label>
-                            <input type="date" class="form-control" id="deadlineBaruRevisi" required>
+                        <div class="row g-2 mb-3">
+                            <div class="col-7">
+                                <label class="form-label">Deadline Baru <span class="text-danger">*</span></label>
+                                <input type="date" class="form-control" id="deadlineBaruRevisi" required>
+                            </div>
+                            <div class="col-5">
+                                <label class="form-label">Jam <span class="text-muted small">(opsional)</span></label>
+                                <input type="time" class="form-control" id="jamBaruRevisi">
+                            </div>
+                            <small class="text-muted">Tanpa jam berarti 23.59 WIT. Bila revisi diajukan melewati deadline ini, tugas tercatat Terlambat.</small>
                         </div>
                     </div>
                     <div class="modal-footer">
@@ -639,7 +657,7 @@
                                 <small class="text-muted">Bobot belum pernah diisi — wajib diisi sekarang.</small>
                             </div>
                         @else
-                            <p class="small text-muted">Bobot tugas: <strong>{{ $bobotTampil }}%</strong></p>
+                            <p class="small text-muted">Bobot tugas (data lama): <strong>{{ (float) $penugasan->bobot_persen }}%</strong></p>
                         @endif
                         <div class="mb-3">
                             <label class="form-label">Realisasi (%) <span class="text-danger">*</span></label>
@@ -663,6 +681,29 @@
         </div>
     @endif
 
+    @if ($izin['terima'] && $perluPilihRencanaAksiSaatTerima)
+        <!-- Modal Terima dengan pilihan rencana aksi (FR-2.3) -->
+        <div class="modal fade" id="terimaModal" tabindex="-1" aria-labelledby="terimaModalLabel">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="terimaModalLabel"><i class="bi bi-check-circle me-2"></i>Terima Tugas</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="small text-muted">Tugas pokok wajib dikaitkan ke salah satu rencana aksi Anda pada bulan deadline ({{ $penugasan->deadlineLabel() }}).</p>
+                        <label class="form-label">Rencana Aksi <span class="text-danger">*</span></label>
+                        <select class="form-select pilih-rencana-aksi" id="terimaRencanaAksi"></select>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                        <button type="button" class="btn btn-success" onclick="terimaDenganRencanaAksi()">Terima Tugas</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
     @if ($izin['approveMandiri'])
         <!-- Modal Setujui Tugas Mandiri -->
         <div class="modal fade" id="approveMandiriModal" tabindex="-1" aria-labelledby="approveMandiriModalLabel">
@@ -673,16 +714,24 @@
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
                     </div>
                     <div class="modal-body">
-                        <p class="small text-muted">Anda bisa menyesuaikan prioritas sebelum menyetujui (opsional).</p>
-                        <div class="mb-3">
-                            <label class="form-label">Prioritas</label>
-                            <select class="form-select" id="approvePrioritas">
-                                <option value="">(gunakan usulan pegawai: {{ ucfirst($penugasan->prioritas) }})</option>
-                                @foreach (['rendah', 'sedang', 'tinggi'] as $p)
-                                    <option value="{{ $p }}">{{ ucfirst($p) }}</option>
-                                @endforeach
-                            </select>
+                        <p class="small text-muted">Anda bisa menyesuaikan deadline dan kaitan rencana aksi sebelum menyetujui.</p>
+                        <div class="row g-2 mb-3">
+                            <div class="col-7">
+                                <label class="form-label">Deadline</label>
+                                <input type="date" class="form-control" id="approveDeadline" value="{{ optional($penugasan->deadline_terbaru)->format('Y-m-d') }}">
+                            </div>
+                            <div class="col-5">
+                                <label class="form-label">Jam</label>
+                                <input type="time" class="form-control" id="approveJam" value="{{ optional($penugasan->deadline_terbaru)->format('H:i') }}">
+                            </div>
                         </div>
+                        @if ($penugasan->pegawai->isAsn())
+                            <div class="mb-1">
+                                <label class="form-label">Rencana Aksi Pegawai{!! $perluRencanaAksiSaatSetuju ? ' <span class="text-danger">*</span>' : '' !!}</label>
+                                <select class="form-select pilih-rencana-aksi" id="approveRencanaAksi" data-terpilih="{{ $penugasan->rencana_aksi_id }}"
+                                    data-tanggal-dari="approveDeadline"></select>
+                            </div>
+                        @endif
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
@@ -713,9 +762,14 @@
                         </div>
                         <div class="row">
                             <div class="col-md-6 mb-3">
-                                <label class="form-label">Tanggal Selesai</label>
+                                <label class="form-label">Tanggal Deadline</label>
                                 <input type="date" class="form-control" id="ubahTanggalSelesai"
                                     value="{{ $penugasan->tanggal_selesai->format('Y-m-d') }}">
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Jam</label>
+                                <input type="time" class="form-control" id="ubahJamSelesai"
+                                    value="{{ $penugasan->tanggal_selesai->format('H:i') }}">
                             </div>
                         </div>
                     </div>
@@ -972,6 +1026,7 @@
             function ajukanPerpanjangan() {
                 const payload = {
                     deadline_diminta: document.getElementById('deadlineDiminta').value,
+                    jam_diminta: document.getElementById('jamDiminta').value,
                     alasan_pengajuan: document.getElementById('alasanPengajuan').value,
                 };
                 postJson(`{{ url('/penugasan') }}/${penugasanId}/perpanjangan-waktu`, payload)
@@ -987,6 +1042,7 @@
                     };
                     if (disetujui) {
                         payload.deadline_disetujui = document.getElementById('deadlineDisetujui').value;
+                        payload.jam_disetujui = document.getElementById('jamDisetujui').value;
                     }
                     postJson(url, payload).then(data => data.success ? reloadWithMessage(data.message) : showError(data.message));
                 }
@@ -997,6 +1053,7 @@
                     const payload = {
                         catatan_revisi: document.getElementById('catatanRevisi').value,
                         deadline_baru: document.getElementById('deadlineBaruRevisi').value,
+                        jam_baru: document.getElementById('jamBaruRevisi').value,
                     };
                     postJson(`{{ url('/penugasan') }}/${penugasanId}/revisi`, payload)
                         .then(data => data.success ? reloadWithMessage(data.message) : showError(data.message));
@@ -1082,51 +1139,77 @@
 
             @if ($izin['approveMandiri'])
                 function approveMandiri() {
-                    const prioritas = document.getElementById('approvePrioritas').value;
-                    const payload = prioritas ? {
-                        prioritas
-                    } : {};
+                    const payload = {
+                        deadline_terbaru: document.getElementById('approveDeadline').value,
+                        jam_deadline: document.getElementById('approveJam').value,
+                    };
+                    const pilihRencanaAksi = document.getElementById('approveRencanaAksi');
+                    if (pilihRencanaAksi) {
+                        payload.rencana_aksi_id = pilihRencanaAksi.value || null;
+                    }
                     postJson(`{{ url('/penugasan') }}/${penugasanId}/approve-mandiri`, payload)
                         .then(data => data.success ? reloadWithMessage(data.message) : showError(data.message));
                 }
             @endif
 
-            @if ($izin['update'] && in_array($penugasan->status, ['pending', 'proses']))
-                function updatePrioritas(value) {
-                    fetch(`{{ url('/penugasan') }}/${penugasanId}`, {
-                            method: 'PUT',
-                            headers: {
-                                'X-CSRF-TOKEN': csrfToken,
-                                'Content-Type': 'application/json',
-                                'Accept': 'application/json'
-                            },
-                            body: JSON.stringify({
-                                prioritas: value
-                            })
-                        })
-                        .then(r => r.json())
+            @if ($izin['terima'] && $perluPilihRencanaAksiSaatTerima)
+                function terimaDenganRencanaAksi() {
+                    const rencanaAksiId = document.getElementById('terimaRencanaAksi').value;
+                    if (!rencanaAksiId) {
+                        showError('Pilih rencana aksi terlebih dahulu.');
+                        return;
+                    }
+                    postJson(`{{ url('/penugasan') }}/${penugasanId}/terima`, { rencana_aksi_id: rencanaAksiId })
                         .then(data => data.success ? reloadWithMessage(data.message) : showError(data.message));
                 }
             @endif
 
-            @if ($izin['update'] && $penugasan->realisasi_persen === null)
-                function updateBobot() {
-                    const value = document.getElementById('bobotInput').value;
-                    fetch(`{{ url('/penugasan') }}/${penugasanId}`, {
-                            method: 'PUT',
-                            headers: {
-                                'X-CSRF-TOKEN': csrfToken,
-                                'Content-Type': 'application/json',
-                                'Accept': 'application/json'
-                            },
-                            body: JSON.stringify({
-                                bobot_persen: value
-                            })
-                        })
-                        .then(r => r.json())
-                        .then(data => data.success ? reloadWithMessage(data.message) : showError(data.message));
+            /**
+             * Isi dropdown rencana aksi pegawai penerima pada bulan deadline (FR-2.2, FR-2.3, FR-2.7).
+             * Opsi difilter sesuai jenis tugas: pokok -> RHK utama, tambahan -> RHK tambahan.
+             */
+            const URL_RENCANA_AKSI_PEGAWAI = @json(route('kinerja.pegawai.rencana-aksi', $penugasan->pegawai_id));
+            const JENIS_RHK_TUGAS = @json($penugasan->jenis === 'pokok' ? 'utama' : 'tambahan');
+            const DEADLINE_TUGAS = @json(optional($penugasan->deadline_terbaru)->format('Y-m-d'));
+
+            async function isiPilihanRencanaAksi(select) {
+                const sumberTanggal = select.dataset.tanggalDari ? document.getElementById(select.dataset.tanggalDari) : null;
+                const tanggal = sumberTanggal?.value || DEADLINE_TUGAS;
+                const terpilih = select.dataset.terpilih || '';
+                if (!tanggal) {
+                    return;
                 }
-            @endif
+                const [tahun, bulan] = tanggal.split('-').map(Number);
+                select.innerHTML = '<option value="">Memuat...</option>';
+                let daftar = [];
+                try {
+                    const res = await fetch(`${URL_RENCANA_AKSI_PEGAWAI}?tahun=${tahun}&bulan=${bulan}`, { headers: { 'Accept': 'application/json' } });
+                    daftar = res.ok ? (await res.json()).data : [];
+                } catch (e) {
+                    daftar = [];
+                }
+                daftar = daftar.filter(ra => ra.rhk.jenis === JENIS_RHK_TUGAS);
+                const kosong = daftar.length === 0
+                    ? 'Belum ada rencana aksi yang cocok di bulan ini'
+                    : (JENIS_RHK_TUGAS === 'utama' ? '— Pilih rencana aksi —' : '— Tugas Lain-lain (tanpa RHK) —');
+                const grup = {};
+                daftar.forEach(ra => {
+                    grup[ra.rhk.id] ??= { label: (ra.rhk.jenis === 'tambahan' ? 'RHK Tambahan' : 'RHK ' + ra.rhk.urutan) + ' — ' + ra.rhk.teks_rhk, item: [] };
+                    grup[ra.rhk.id].item.push(ra);
+                });
+                const escape = t => { const d = document.createElement('div'); d.textContent = t ?? ''; return d.innerHTML; };
+                select.innerHTML = `<option value="">${kosong}</option>` + Object.values(grup).map(g =>
+                    `<optgroup label="${escape(g.label.substring(0, 90))}">` +
+                    g.item.map(ra => `<option value="${ra.id}" ${ra.id === terpilih ? 'selected' : ''}>${escape(ra.uraian)}</option>`).join('') +
+                    '</optgroup>').join('');
+            }
+
+            document.querySelectorAll('select.pilih-rencana-aksi').forEach(select => {
+                isiPilihanRencanaAksi(select);
+                if (select.dataset.tanggalDari) {
+                    document.getElementById(select.dataset.tanggalDari)?.addEventListener('change', () => isiPilihanRencanaAksi(select));
+                }
+            });
 
             @if ($penugasan->is_mandiri && $penugasan->status === 'ditolak' && $izin['update'])
                 function ubahAjukanUlang() {
@@ -1134,6 +1217,7 @@
                         nama_tugas: document.getElementById('ubahNamaTugas').value,
                         deskripsi: document.getElementById('ubahDeskripsi').value,
                         tanggal_selesai: document.getElementById('ubahTanggalSelesai').value,
+                        jam_selesai: document.getElementById('ubahJamSelesai').value,
                     };
                     fetch(`{{ url('/penugasan') }}/${penugasanId}`, {
                             method: 'PUT',

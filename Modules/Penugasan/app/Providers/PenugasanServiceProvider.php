@@ -76,7 +76,7 @@ class PenugasanServiceProvider extends ServiceProvider
     {
         $this->app->booted(function () {
             $schedule = $this->app->make(Schedule::class);
-            $schedule->command(TandaiTugasTerlambat::class)->dailyAt('00:05');
+            $schedule->command(TandaiTugasTerlambat::class)->everyFiveMinutes()->withoutOverlapping();
             $schedule->command(PurgeTugasDitolak::class)->hourly();
             $schedule->command(KirimReminderDeadlinePenugasan::class)->dailyAt('08:00');
         });

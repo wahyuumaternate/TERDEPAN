@@ -65,12 +65,12 @@ class PenugasanApiTest extends TestCase
 
     protected function createPenugasan(User $pegawai, ?User $pemberi, array $overrides = []): Penugasan
     {
-        return Penugasan::create(array_merge([
+        // Data lama masih punya bobot_persen (tidak lagi fillable sejak E2), dipakai alur nilai sampai E4.
+        return Penugasan::unguarded(fn () => Penugasan::create(array_merge([
             'pegawai_id' => $pegawai->id,
             'pemberi_tugas_id' => $pemberi?->id,
             'is_mandiri' => $pemberi === null,
             'jenis' => Penugasan::JENIS_TAMBAHAN,
-            'prioritas' => Penugasan::PRIORITAS_SEDANG,
             'nama_tugas' => 'Tugas Test',
             'deskripsi' => 'Deskripsi test',
             'tanggal_mulai' => now(),
@@ -78,7 +78,7 @@ class PenugasanApiTest extends TestCase
             'deadline_terbaru' => now()->addDays(7),
             'bobot_persen' => 20,
             'status' => Penugasan::STATUS_PENDING,
-        ], $overrides));
+        ], $overrides)));
     }
 
     public function test_unauthenticated_request_gets_401(): void
@@ -94,7 +94,6 @@ class PenugasanApiTest extends TestCase
         $response = $this->actingAs($atasan, 'sanctum')->postJson('/api/v1/penugasan', [
             'pegawai_id' => $bawahan->id,
             'jenis' => 'tambahan',
-            'prioritas' => 'tinggi',
             'nama_tugas' => 'Menyusun laporan',
             'deskripsi' => 'Deskripsi laporan',
             'tanggal_mulai' => now()->toDateString(),
@@ -107,12 +106,16 @@ class PenugasanApiTest extends TestCase
             'pegawai_id' => $bawahan->id,
             'pemberi_tugas_id' => $atasan->id,
             'jenis' => 'tambahan',
-            'prioritas' => 'tinggi',
+            'prioritas' => null,
+            'bobot_persen' => null,
             'status' => 'pending',
         ]);
     }
 
-    public function test_store_without_prioritas_fails(): void
+    /**
+     * FR-2.1: prioritas tidak lagi wajib (dulu 422), cukup tanpa prioritas dan bobot.
+     */
+    public function test_store_tanpa_prioritas_berhasil(): void
     {
         $atasan = $this->createUserWithJabatan('KABID');
         $bawahan = $this->createUserWithJabatan('PELAKSANA', $atasan);
@@ -124,8 +127,7 @@ class PenugasanApiTest extends TestCase
             'deskripsi' => 'x',
             'tanggal_mulai' => now()->toDateString(),
             'tanggal_selesai' => now()->addDays(7)->toDateString(),
-            'bobot_persen' => 15,
-        ])->assertStatus(422);
+        ])->assertStatus(201);
     }
 
     public function test_pelaksana_cannot_create_penugasan_for_others(): void
@@ -136,7 +138,6 @@ class PenugasanApiTest extends TestCase
         $response = $this->actingAs($pelaksana, 'sanctum')->postJson('/api/v1/penugasan', [
             'pegawai_id' => $lain->id,
             'jenis' => 'tambahan',
-            'prioritas' => 'sedang',
             'nama_tugas' => 'Tugas ke orang lain',
             'deskripsi' => 'x',
             'tanggal_mulai' => now()->toDateString(),
@@ -191,7 +192,6 @@ class PenugasanApiTest extends TestCase
         $store = $this->actingAs($atasan, 'sanctum')->postJson('/api/v1/penugasan', [
             'pegawai_id' => $bawahan->id,
             'jenis' => 'tambahan',
-            'prioritas' => 'sedang',
             'nama_tugas' => 'Bobot ditunda',
             'deskripsi' => 'x',
             'tanggal_mulai' => now()->toDateString(),
@@ -343,21 +343,25 @@ class PenugasanApiTest extends TestCase
         $this->assertSoftDeleted('knj_penugasan', ['id' => $tugas->id]);
     }
 
-    public function test_prioritas_bisa_diubah_saat_pending_maupun_proses(): void
+    /**
+     * Sejak E2 prioritas diabaikan; tugas tetap bisa diubah saat proses, tidak saat selesai.
+     */
+    public function test_tugas_bisa_diubah_saat_proses_dan_prioritas_diabaikan(): void
     {
         $atasan = $this->createUserWithJabatan('KABID');
         $bawahan = $this->createUserWithJabatan('PELAKSANA', $atasan);
-        $tugas = $this->createPenugasan($bawahan, $atasan, ['status' => Penugasan::STATUS_PROSES]);
+        $tugas = $this->createPenugasan($bawahan, $atasan, ['status' => Penugasan::STATUS_PROSES, 'prioritas' => 'sedang']);
 
         $this->actingAs($atasan, 'sanctum')
-            ->putJson("/api/v1/penugasan/{$tugas->id}", ['prioritas' => 'tinggi'])
+            ->putJson("/api/v1/penugasan/{$tugas->id}", ['prioritas' => 'tinggi', 'nama_tugas' => 'Nama baru'])
             ->assertStatus(200)
-            ->assertJsonPath('data.prioritas', 'tinggi');
+            ->assertJsonPath('data.nama_tugas', 'Nama baru')
+            ->assertJsonPath('data.prioritas', 'sedang');
 
         $tugas->update(['status' => Penugasan::STATUS_SELESAI]);
 
         $this->actingAs($atasan, 'sanctum')
-            ->putJson("/api/v1/penugasan/{$tugas->id}", ['prioritas' => 'rendah'])
+            ->putJson("/api/v1/penugasan/{$tugas->id}", ['nama_tugas' => 'Lagi'])
             ->assertStatus(403);
     }
 
@@ -397,7 +401,6 @@ class PenugasanApiTest extends TestCase
             'pegawai_id' => $pelaksana->id,
             'atasan_id' => $kabid->id,
             'jenis' => 'pokok',
-            'prioritas' => 'sedang',
             'nama_tugas' => 'Tugas mandiri',
             'deskripsi' => 'x',
             'tanggal_mulai' => now()->toDateString(),
@@ -424,7 +427,6 @@ class PenugasanApiTest extends TestCase
             'pegawai_id' => $pelaksana->id,
             'atasan_id' => $bukanKandidat->id,
             'jenis' => 'pokok',
-            'prioritas' => 'sedang',
             'nama_tugas' => 'Tugas mandiri',
             'deskripsi' => 'x',
             'tanggal_mulai' => now()->toDateString(),
@@ -453,16 +455,15 @@ class PenugasanApiTest extends TestCase
         $pelaksana = $this->createUserWithJabatan('PELAKSANA', $kabid);
         $tugas = $this->createPenugasan($pelaksana, $kabid, [
             'is_mandiri' => true,
-            'prioritas' => Penugasan::PRIORITAS_SEDANG,
             'status_approval' => Penugasan::APPROVAL_PENDING,
         ]);
 
         $response = $this->actingAs($kabid, 'sanctum')
-            ->postJson("/api/v1/penugasan/{$tugas->id}/approve-mandiri", ['prioritas' => 'tinggi']);
+            ->postJson("/api/v1/penugasan/{$tugas->id}/approve-mandiri", ['deadline_terbaru' => now()->addDays(3)->toDateString(), 'jam_deadline' => '15:30']);
 
         $response->assertStatus(200)
-            ->assertJsonPath('data.status', 'proses')
-            ->assertJsonPath('data.prioritas', 'tinggi');
+            ->assertJsonPath('data.status', 'proses');
+        $this->assertSame(now()->addDays(3)->setTime(15, 30)->format('Y-m-d H:i:s'), $tugas->fresh()->deadline_terbaru->format('Y-m-d H:i:s'));
     }
 
     public function test_atasan_terpilih_reject_mandiri_lalu_pegawai_edit_dan_ajukan_ulang(): void
@@ -666,7 +667,6 @@ class PenugasanApiTest extends TestCase
             'pegawai_ids' => [$pegawai1->id, $pegawai2->id],
             'mode_grup' => 'per_orang',
             'jenis' => 'tambahan',
-            'prioritas' => 'sedang',
             'nama_tugas' => 'Survei lapangan',
             'deskripsi' => 'x',
             'tanggal_mulai' => now()->toDateString(),
@@ -699,7 +699,6 @@ class PenugasanApiTest extends TestCase
             'mode_grup' => 'kolektif',
             'koordinator_id' => $koordinator->id,
             'jenis' => 'tambahan',
-            'prioritas' => 'sedang',
             'nama_tugas' => 'Laporan bersama',
             'deskripsi' => 'x',
             'tanggal_mulai' => now()->toDateString(),
@@ -738,7 +737,6 @@ class PenugasanApiTest extends TestCase
             'mode_grup' => 'kolektif',
             'koordinator_id' => $koordinator->id,
             'jenis' => 'tambahan',
-            'prioritas' => 'sedang',
             'nama_tugas' => 'Laporan bersama eviden',
             'deskripsi' => 'x',
             'tanggal_mulai' => now()->toDateString(),
@@ -835,7 +833,6 @@ class PenugasanApiTest extends TestCase
             'mode_grup' => 'kolektif',
             'koordinator_id' => $koordinator->id,
             'jenis' => 'tambahan',
-            'prioritas' => 'sedang',
             'nama_tugas' => 'Laporan bersama batal tolak',
             'deskripsi' => 'x',
             'tanggal_mulai' => now()->toDateString(),
@@ -924,7 +921,6 @@ class PenugasanApiTest extends TestCase
             $response = $this->actingAs($jafung, 'sanctum')->postJson('/api/v1/penugasan', [
                 'pegawai_id' => $target->id,
                 'jenis' => 'tambahan',
-                'prioritas' => 'sedang',
                 'nama_tugas' => 'Tugas dari Jafung',
                 'deskripsi' => 'x',
                 'tanggal_mulai' => now()->toDateString(),
@@ -943,7 +939,6 @@ class PenugasanApiTest extends TestCase
         $response = $this->actingAs($jafung, 'sanctum')->postJson('/api/v1/penugasan', [
             'pegawai_id' => $pelaksanaBidangLain->id,
             'jenis' => 'tambahan',
-            'prioritas' => 'sedang',
             'nama_tugas' => 'Tugas lintas bidang',
             'deskripsi' => 'x',
             'tanggal_mulai' => now()->toDateString(),

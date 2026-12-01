@@ -785,7 +785,7 @@
                 "tags": [
                     "Penugasan"
                 ],
-                "summary": "List penugasan (filter: jenis, status, pegawai_id)",
+                "summary": "List penugasan, urut deadline terdekat (filter: jenis, status, pegawai_id, rhk_id, bulan=YYYY-MM)",
                 "operationId": "12996d6dc361a085fcc2c1e36c377e2f",
                 "parameters": [
                     {
@@ -820,6 +820,23 @@
                         "schema": {
                             "type": "integer"
                         }
+                    },
+                    {
+                        "name": "rhk_id",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "bulan",
+                        "in": "query",
+                        "description": "Bulan deadline, format YYYY-MM",
+                        "schema": {
+                            "type": "string",
+                            "example": "2027-03"
+                        }
                     }
                 ],
                 "responses": {
@@ -850,7 +867,6 @@
                                 "required": [
                                     "pegawai_id",
                                     "jenis",
-                                    "prioritas",
                                     "nama_tugas",
                                     "deskripsi",
                                     "tanggal_mulai",
@@ -874,14 +890,11 @@
                                         ],
                                         "example": "tambahan"
                                     },
-                                    "prioritas": {
+                                    "rencana_aksi_id": {
+                                        "description": "Rencana aksi penerima di bulan deadline. Tugas pokok ASN wajib terkait sebelum diterima (boleh dipilih penerima saat terima)",
                                         "type": "string",
-                                        "enum": [
-                                            "rendah",
-                                            "sedang",
-                                            "tinggi"
-                                        ],
-                                        "example": "sedang"
+                                        "format": "uuid",
+                                        "nullable": true
                                     },
                                     "nama_tugas": {
                                         "type": "string",
@@ -901,9 +914,9 @@
                                         "example": "2026-08-01"
                                     },
                                     "tanggal_selesai": {
+                                        "description": "Deadline WIT; tanpa jam = 23:59:59",
                                         "type": "string",
-                                        "format": "date",
-                                        "example": "2026-08-15"
+                                        "example": "2026-08-15 14:00"
                                     },
                                     "target_value": {
                                         "type": "number",
@@ -913,10 +926,36 @@
                                         "type": "string",
                                         "example": "dokumen"
                                     },
-                                    "bobot_persen": {
-                                        "description": "Opsional — boleh diisi di awal atau ditunda sampai POST .../nilai (aturan E4)",
-                                        "type": "number",
-                                        "example": 15
+                                    "lampiran": {
+                                        "description": "Lampiran referensi opsional (maks. 10)",
+                                        "type": "array",
+                                        "items": {
+                                            "properties": {
+                                                "jenis": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "berkas",
+                                                        "folder",
+                                                        "link"
+                                                    ]
+                                                },
+                                                "judul": {
+                                                    "type": "string"
+                                                },
+                                                "url": {
+                                                    "type": "string"
+                                                },
+                                                "td_file_id": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "td_folder_id": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
                                     }
                                 },
                                 "type": "object"
@@ -1064,7 +1103,7 @@
                 "tags": [
                     "Penugasan"
                 ],
-                "summary": "Atasan terpilih menyetujui tugas mandiri (pending -> proses). prioritas opsional (override), bobot_persen/tanggal_mulai/deadline_terbaru opsional",
+                "summary": "Atasan terpilih menyetujui tugas mandiri (pending -> proses). tanggal_mulai, deadline_terbaru, dan rencana_aksi_id opsional (atasan boleh mengubah kaitan rencana aksi). Tugas pokok ASN wajib sudah terkait rencana aksi",
                 "operationId": "2d6e5071bbf964ced8d7c98d5ea70e9b",
                 "parameters": [
                     {
@@ -1134,7 +1173,7 @@
                 "tags": [
                     "Penugasan"
                 ],
-                "summary": "Pegawai menerima penugasan bukan-mandiri (pending -> proses)",
+                "summary": "Pegawai menerima penugasan bukan-mandiri (pending -> proses). Tugas pokok ASN yang belum terkait wajib menyertakan rencana_aksi_id",
                 "operationId": "cda963e00dc5598ad89beefa1ba64ddc",
                 "parameters": [
                     {
@@ -1146,6 +1185,23 @@
                         }
                     }
                 ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "rencana_aksi_id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "description": "OK"
@@ -1345,8 +1401,9 @@
                                         "type": "string"
                                     },
                                     "deadline_baru": {
+                                        "description": "Tanpa jam = 23:59:59 WIT",
                                         "type": "string",
-                                        "format": "date"
+                                        "example": "2026-08-20 10:00"
                                     }
                                 },
                                 "type": "object"
@@ -1404,7 +1461,7 @@
                 "tags": [
                     "Penugasan"
                 ],
-                "summary": "Pegawai mengajukan perpanjangan waktu (maks. 3x disetujui), wajib alasan_pengajuan",
+                "summary": "Pegawai mengajukan perpanjangan waktu (maks. 3x disetujui), wajib alasan_pengajuan. deadline_diminta harus setelah deadline terbaru (sampai detik)",
                 "operationId": "235cd700e0e354f7a510e633117760a1",
                 "parameters": [
                     {
@@ -1416,6 +1473,30 @@
                         }
                     }
                 ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "deadline_diminta",
+                                    "alasan_pengajuan"
+                                ],
+                                "properties": {
+                                    "deadline_diminta": {
+                                        "description": "Tanpa jam = 23:59:59 WIT",
+                                        "type": "string",
+                                        "example": "2026-08-20 16:00"
+                                    },
+                                    "alasan_pengajuan": {
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "201": {
                         "description": "Created"
@@ -1514,6 +1595,180 @@
                 ]
             }
         },
+        "/penugasan/{id}/rencana-aksi": {
+            "post": {
+                "tags": [
+                    "Penugasan"
+                ],
+                "summary": "Penerima ASN mengaitkan atau memilih ulang rencana aksinya (anggota grup, atau setelah deadline pindah bulan). null melepas kaitan selama tugas masih pending",
+                "operationId": "37665029807c3cf81e80a86c17bb8fe0",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "rencana_aksi_id"
+                                ],
+                                "properties": {
+                                    "rencana_aksi_id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "403": {
+                        "description": "Tidak memiliki izin"
+                    },
+                    "422": {
+                        "description": "Rencana aksi bukan milik penerima, beda bulan deadline, atau SKP belum sesuai"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/penugasan/{id}/lampiran": {
+            "post": {
+                "tags": [
+                    "Penugasan"
+                ],
+                "summary": "Pemberi tugas menambah lampiran referensi (berkas/folder Terminal Data atau link). Pada grup berlaku untuk semua anggota",
+                "operationId": "e9a180f2ab7134259e3a83195ee4cf83",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "jenis"
+                                ],
+                                "properties": {
+                                    "jenis": {
+                                        "type": "string",
+                                        "enum": [
+                                            "berkas",
+                                            "folder",
+                                            "link"
+                                        ]
+                                    },
+                                    "judul": {
+                                        "description": "Wajib untuk link",
+                                        "type": "string"
+                                    },
+                                    "url": {
+                                        "description": "Wajib untuk link",
+                                        "type": "string"
+                                    },
+                                    "td_file_id": {
+                                        "description": "Wajib untuk berkas",
+                                        "type": "string",
+                                        "format": "uuid"
+                                    },
+                                    "td_folder_id": {
+                                        "description": "Wajib untuk folder",
+                                        "type": "string",
+                                        "format": "uuid"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created"
+                    },
+                    "403": {
+                        "description": "Tidak memiliki izin"
+                    },
+                    "422": {
+                        "description": "Validasi gagal"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/penugasan/{id}/lampiran/{lampiran}": {
+            "delete": {
+                "tags": [
+                    "Penugasan"
+                ],
+                "summary": "Pemberi tugas menghapus lampiran referensi",
+                "operationId": "35160afd0a276d10f52457d94da80584",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "lampiran",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "403": {
+                        "description": "Tidak memiliki izin"
+                    },
+                    "404": {
+                        "description": "Lampiran tidak ditemukan"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/penugasan/berikan-tugas-grup": {
             "post": {
                 "tags": [
@@ -1530,7 +1785,6 @@
                                     "pegawai_ids",
                                     "mode_grup",
                                     "jenis",
-                                    "prioritas",
                                     "nama_tugas",
                                     "deskripsi",
                                     "tanggal_mulai",
@@ -1558,6 +1812,18 @@
                                     "koordinator_id": {
                                         "description": "Wajib jika mode_grup = kolektif",
                                         "type": "integer"
+                                    },
+                                    "rencana_aksi_ids": {
+                                        "description": "Map pegawai_id => rencana_aksi_id (opsional, per anggota)",
+                                        "type": "object",
+                                        "example": {
+                                            "2": "9d6c...",
+                                            "3": null
+                                        }
+                                    },
+                                    "tanggal_selesai": {
+                                        "type": "string",
+                                        "example": "2026-08-15 14:00"
                                     }
                                 },
                                 "type": "object"
@@ -3993,7 +4259,7 @@
         },
         {
             "name": "Penugasan",
-            "description": "API Penugasan. Status: pending, proses, revisi, terlambat, selesai, ditolak. Nilai akhir = (bobot_persen x realisasi_persen / 100) x (1 - persentase_terlambat / 100)."
+            "description": "API Penugasan. Status: pending, proses, revisi, terlambat, selesai, ditolak. Deadline = tanggal + jam WIT (YYYY-MM-DD, YYYY-MM-DD HH:MM, atau YYYY-MM-DD HH:MM:SS; tanpa jam = 23:59:59). Saat diajukan Selesai, ketepatan_waktu dihitung sampai detik (tepat_waktu/terlambat, sekali terlambat tetap terlambat). Bobot dan prioritas tidak dipakai lagi; prioritas/bobot_persen yang dikirim diabaikan."
         },
         {
             "name": "Files",

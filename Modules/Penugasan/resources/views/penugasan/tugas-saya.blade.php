@@ -71,14 +71,22 @@
                                 @endforeach
                             </select>
                         </div>
+                        @if ($tab === 'saya' && $rhkOptions->isNotEmpty())
+                            <div class="col-12 col-lg-3">
+                                <label class="form-label small mb-1">RHK</label>
+                                <select class="form-select form-select-sm" name="rhk_id" onchange="this.form.submit()">
+                                    <option value="">Semua RHK</option>
+                                    @foreach ($rhkOptions as $rhk)
+                                        <option value="{{ $rhk->id }}" {{ request('rhk_id') === $rhk->id ? 'selected' : '' }}>
+                                            {{ $rhk->skp?->tahun }} · {{ $rhk->jenis === 'tambahan' ? 'Tambahan' : 'RHK '.$rhk->urutan }} — {{ \Illuminate\Support\Str::limit($rhk->teks_rhk, 60) }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        @endif
                         <div class="col-6 col-lg">
-                            <label class="form-label small mb-1">Prioritas</label>
-                            <select class="form-select form-select-sm" name="prioritas" onchange="this.form.submit()">
-                                <option value="">Semua Prioritas</option>
-                                @foreach ($prioritasOptions as $p)
-                                    <option value="{{ $p }}" {{ request('prioritas') === $p ? 'selected' : '' }}>{{ ucfirst($p) }}</option>
-                                @endforeach
-                            </select>
+                            <label class="form-label small mb-1">Bulan deadline</label>
+                            <input type="month" class="form-control form-control-sm" name="bulan" value="{{ request('bulan') }}" onchange="this.form.submit()">
                         </div>
                         <div class="col-6 col-lg">
                             <label class="form-label small mb-1">Jenis</label>
@@ -91,8 +99,7 @@
                         <div class="col-6 col-lg">
                             <label class="form-label small mb-1">Urutkan</label>
                             <select class="form-select form-select-sm" name="sort" onchange="this.form.submit()">
-                                <option value="urgensi" {{ request('sort', 'urgensi') === 'urgensi' ? 'selected' : '' }}>Paling Mendesak</option>
-                                <option value="prioritas" {{ request('sort') === 'prioritas' ? 'selected' : '' }}>Prioritas Tertinggi</option>
+                                <option value="deadline" {{ request('sort', 'deadline') === 'deadline' ? 'selected' : '' }}>Deadline Terdekat</option>
                                 <option value="terbaru" {{ request('sort') === 'terbaru' ? 'selected' : '' }}>Terbaru Dibuat</option>
                                 <option value="nama" {{ request('sort') === 'nama' ? 'selected' : '' }}>Nama Tugas (A-Z)</option>
                             </select>

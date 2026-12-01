@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use Illuminate\Database\Seeder;
 use Modules\Penugasan\Database\Seeders\KinerjaDemoSeeder;
 use Modules\Penugasan\Database\Seeders\PenugasanDatabaseSeeder;
+use Modules\Penugasan\Database\Seeders\PenugasanKinerjaDemoSeeder;
 use Modules\TerminalData\Database\Seeders\TerminalDataDatabaseSeeder;
 
 class DatabaseSeeder extends Seeder
@@ -32,6 +33,7 @@ class DatabaseSeeder extends Seeder
                 DataPegawaiSeeder::class,
                 PenugasanDatabaseSeeder::class,
                 KinerjaDemoSeeder::class,
+                PenugasanKinerjaDemoSeeder::class,
             ]);
         }
     }
