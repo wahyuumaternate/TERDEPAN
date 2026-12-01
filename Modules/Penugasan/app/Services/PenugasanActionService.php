@@ -8,17 +8,20 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Modules\Penugasan\Enums\HasilVerifikasi;
 use Modules\Penugasan\Enums\KetepatanWaktu;
-use Modules\Penugasan\Models\HistoriRevisi;
+use Modules\Penugasan\Enums\RatingEkspektasi;
 use Modules\Penugasan\Models\Penugasan;
 use Modules\Penugasan\Models\PerpanjanganWaktu;
 use Modules\Penugasan\Models\Progress;
 use Modules\Penugasan\Models\RiwayatPenolakan;
+use Modules\Penugasan\Models\Verifikasi;
 use Modules\Penugasan\Notifications\PenugasanBaruNotification;
-use Modules\Penugasan\Notifications\PenugasanDinilaiNotification;
+use Modules\Penugasan\Notifications\PenugasanDiverifikasiNotification;
 use Modules\Penugasan\Notifications\PenugasanRevisiNotification;
 use Modules\Penugasan\Rules\RencanaAksiMilikPenerima;
 
@@ -34,19 +37,9 @@ class PenugasanActionService
         private readonly HitungKeterlambatan $hitungKeterlambatan,
         private readonly AtasanMandiriEligibility $atasanMandiriEligibility,
         private readonly LampiranPenugasanService $lampiranService,
+        private readonly NormalisasiDeadline $normalisasiDeadline,
+        private readonly CatatJejakAudit $jejakAudit,
     ) {}
-
-    /**
-     * @return array<string, mixed>
-     */
-    public static function aturanNilai(): array
-    {
-        return [
-            'realisasi_persen' => 'required|numeric|min:0|max:100',
-            'bobot_persen' => 'sometimes|numeric|min:0|max:100',
-            'catatan_validasi' => 'nullable|string',
-        ];
-    }
 
     /**
      * Buat satu penugasan (mandiri atau ditugaskan atasan ke satu pegawai).
@@ -347,101 +340,105 @@ class PenugasanActionService
     }
 
     /**
-     * Atasan mengisi realisasi tugas berstatus Selesai yang belum pernah dinilai.
+     * PRD E4: pemberi tugas memverifikasi tugas Selesai.
+     * - Diterima: kualitas dipilih (bawaan Sesuai), kuantitas dihitung (BR-3), tugas terkunci.
+     * - Revisi: tugas kembali ke pegawai dengan deadline revisi; ketepatan waktu tidak direset (BR-2).
+     * - Ditolak: status final `tidak_diterima`, kualitas Di Bawah, kuantitas Tidak Tercapai.
+     * Pada grup kolektif hasil verifikasi tugas koordinator berlaku untuk seluruh anggota.
      *
-     * @param  array<string, mixed>  $validated
+     * @param  array{hasil: string, kualitas?: string|null, catatan?: string|null, deadline_revisi?: string|null}  $data
      */
-    public function nilai(Penugasan $penugasan, array $validated, User $actor): Penugasan
+    public function verifikasi(Penugasan $penugasan, array $data, User $actor): Verifikasi
     {
-        Gate::forUser($actor)->authorize('nilai', $penugasan);
+        Gate::forUser($actor)->authorize('verifikasi', $penugasan);
 
-        if ($penugasan->bobot_persen === null && ! array_key_exists('bobot_persen', $validated)) {
-            throw ValidationException::withMessages([
-                'bobot_persen' => 'Bobot belum pernah diisi, wajib disertakan saat menilai.',
-            ]);
-        }
+        $hasil = HasilVerifikasi::from($data['hasil']);
+        $kualitas = match ($hasil) {
+            HasilVerifikasi::Diterima => RatingEkspektasi::tryFrom((string) ($data['kualitas'] ?? '')) ?? RatingEkspektasi::Sesuai,
+            HasilVerifikasi::Ditolak => RatingEkspektasi::DiBawah,
+            HasilVerifikasi::Revisi => null,
+        };
+        $kuantitasTercapai = match ($hasil) {
+            HasilVerifikasi::Diterima => $penugasan->target_value === null
+                || ($penugasan->capaian_kuantitas !== null && (float) $penugasan->capaian_kuantitas >= (float) $penugasan->target_value),
+            HasilVerifikasi::Ditolak => false,
+            HasilVerifikasi::Revisi => null,
+        };
+        $deadlineRevisi = $hasil === HasilVerifikasi::Revisi
+            ? $this->normalisasiDeadline->dariInput((string) $data['deadline_revisi'])
+            : null;
 
-        $bobotPersen = (float) ($validated['bobot_persen'] ?? $penugasan->bobot_persen);
-        $realisasiPersen = (float) $validated['realisasi_persen'];
+        $update = match ($hasil) {
+            HasilVerifikasi::Diterima => [
+                'kualitas' => $kualitas,
+                'kuantitas_tercapai' => $kuantitasTercapai,
+                'verifikasi_diterima_at' => now(),
+                'validator_id' => $actor->id,
+                'validated_at' => now(),
+                'hasil_validasi' => Penugasan::VALIDASI_DITERIMA,
+                'catatan_validasi' => $data['catatan'] ?? null,
+            ],
+            HasilVerifikasi::Revisi => [
+                'status' => Penugasan::STATUS_REVISI,
+                'deadline_terbaru' => $deadlineRevisi,
+                'tanggal_diselesaikan' => null,
+                'validator_id' => $actor->id,
+                'validated_at' => now(),
+                'hasil_validasi' => Penugasan::VALIDASI_REVISI,
+                'catatan_validasi' => $data['catatan'] ?? null,
+            ],
+            HasilVerifikasi::Ditolak => [
+                'status' => Penugasan::STATUS_TIDAK_DITERIMA,
+                'kualitas' => $kualitas,
+                'kuantitas_tercapai' => false,
+                'validator_id' => $actor->id,
+                'validated_at' => now(),
+                'hasil_validasi' => Penugasan::VALIDASI_DITOLAK,
+                'catatan_validasi' => $data['catatan'] ?? null,
+            ],
+        };
 
-        $deadline = $penugasan->deadline_terbaru ?? $penugasan->tanggal_selesai;
-        $tanggalDiselesaikan = $penugasan->tanggal_diselesaikan ?? now();
-        $persentaseTerlambat = $this->hitungKeterlambatan->persentase($deadline, $tanggalDiselesaikan);
+        $tugasTerkait = $penugasan->mode_grup === Penugasan::MODE_GRUP_KOLEKTIF
+            ? collect([$penugasan])->merge($penugasan->grupAnggota)
+            : collect([$penugasan]);
 
-        $nilaiAwal = round(($bobotPersen * $realisasiPersen) / 100, 2);
-        $nilaiAkhir = $penugasan->hitungNilaiAkhir($nilaiAwal, $persentaseTerlambat);
+        $verifikasi = DB::transaction(function () use ($penugasan, $tugasTerkait, $actor, $hasil, $kualitas, $kuantitasTercapai, $deadlineRevisi, $data, $update): Verifikasi {
+            $milikPenugasan = null;
 
-        $update = [
-            'bobot_persen' => $bobotPersen,
-            'realisasi_persen' => $realisasiPersen,
-            'nilai_awal' => $nilaiAwal,
-            'persentase_terlambat' => $persentaseTerlambat,
-            'nilai_akhir' => $nilaiAkhir,
-            'hasil_validasi' => Penugasan::VALIDASI_DITERIMA,
-            'catatan_validasi' => $validated['catatan_validasi'] ?? null,
-            'validator_id' => $actor->id,
-            'validated_at' => now(),
-        ];
-
-        // bobot_persen tidak lagi fillable (FR-2.1), tetapi alur nilai lama masih memakainya sampai E4.
-        $penugasan->forceFill($update)->save();
-        $this->cascadeKeGrup($penugasan, $update);
-
-        $penugasan = $penugasan->fresh();
-        $penugasan->pegawai->notify(new PenugasanDinilaiNotification($penugasan));
-
-        return $penugasan;
-    }
-
-    /**
-     * Atasan memberi revisi pasca-Selesai, hanya sebelum dinilai (aturan E8).
-     *
-     * @param  array<string, mixed>  $validated
-     */
-    public function revisi(Penugasan $penugasan, array $validated, User $actor): Penugasan
-    {
-        Gate::forUser($actor)->authorize('revisi', $penugasan);
-
-        $revisiKe = HistoriRevisi::where('penugasan_id', $penugasan->id)->max('revisi_ke');
-        $atributRevisi = [
-            'revisi_ke' => ($revisiKe ?? 0) + 1,
-            'tanggal_revisi' => now(),
-            'catatan_revisi' => $validated['catatan_revisi'],
-            'deadline_revisi' => $validated['deadline_baru'],
-            'direvisi_oleh' => $actor->id,
-        ];
-
-        HistoriRevisi::create($atributRevisi + [
-            'penugasan_id' => $penugasan->id,
-            'pegawai_id' => $penugasan->pegawai_id,
-        ]);
-
-        $update = [
-            'status' => Penugasan::STATUS_REVISI,
-            'deadline_terbaru' => $validated['deadline_baru'],
-            'tanggal_diselesaikan' => null,
-        ];
-
-        $penugasan->update($update);
-        $this->cascadeKeGrup($penugasan, $update);
-
-        // Catatan revisi bukan field skalar — tidak ikut cascadeKeGrup(), jadi buat baris
-        // HistoriRevisi baru per anggota grup juga, supaya timeline setiap anggota menampilkan
-        // catatan & deadline revisi yang sama, bukan cuma status yang berubah tanpa detailnya.
-        if ($penugasan->mode_grup === Penugasan::MODE_GRUP_KOLEKTIF) {
-            foreach ($penugasan->grupAnggota as $anggota) {
-                HistoriRevisi::create($atributRevisi + [
-                    'penugasan_id' => $anggota->id,
-                    'pegawai_id' => $anggota->pegawai_id,
+            foreach ($tugasTerkait as $tugas) {
+                $baris = Verifikasi::create([
+                    'penugasan_id' => $tugas->id,
+                    'verifikator_id' => $actor->id,
+                    'hasil' => $hasil,
+                    'kualitas' => $kualitas,
+                    'kuantitas_tercapai' => $kuantitasTercapai,
+                    'ketepatan_waktu' => $tugas->ketepatan_waktu,
+                    'capaian_kuantitas' => $tugas->capaian_kuantitas,
+                    'catatan' => $data['catatan'] ?? null,
+                    'deadline_revisi' => $deadlineRevisi,
                 ]);
-                $anggota->pegawai->notify(new PenugasanRevisiNotification($anggota));
+                $milikPenugasan ??= $tugas->is($penugasan) ? $baris : null;
+
+                $this->jejakAudit->rekamPerubahan(
+                    $tugas,
+                    'verifikasi_'.$hasil->value,
+                    ['status', 'kualitas', 'kuantitas_tercapai', 'deadline_terbaru', 'verifikasi_diterima_at'],
+                    fn () => $tugas->forceFill($update)->save(),
+                    $data['catatan'] ?? null,
+                    $actor,
+                );
             }
+
+            return $milikPenugasan;
+        });
+
+        foreach ($tugasTerkait as $tugas) {
+            $tugas->pegawai?->notify($hasil === HasilVerifikasi::Revisi
+                ? new PenugasanRevisiNotification($tugas->fresh())
+                : new PenugasanDiverifikasiNotification($tugas->fresh()));
         }
 
-        $penugasan = $penugasan->fresh();
-        $penugasan->pegawai->notify(new PenugasanRevisiNotification($penugasan));
-
-        return $penugasan;
+        return $verifikasi;
     }
 
     /**

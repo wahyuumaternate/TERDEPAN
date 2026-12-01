@@ -7,9 +7,6 @@ use Carbon\CarbonInterface;
 /**
  * BR-2: Tepat Waktu bila pengajuan Selesai <= deadline terbaru, dibandingkan sampai detik.
  * Lama keterlambatan dicatat dalam menit; hari terlambat = ceil(selisih / 24 jam).
- *
- * persentase() adalah aturan potongan lama (tabel 2.B) yang masih dipakai alur nilai
- * sampai E4 menggantinya dengan verifikasi.
  */
 class HitungKeterlambatan
 {
@@ -34,18 +31,5 @@ class HitungKeterlambatan
     public function hariTerlambat(CarbonInterface $deadline, CarbonInterface $diajukan): int
     {
         return (int) ceil($this->detikTerlambat($deadline, $diajukan) / 86400);
-    }
-
-    public function persentase(CarbonInterface $deadlineTerbaru, CarbonInterface $tanggalDiselesaikan): int
-    {
-        $hari = (int) $deadlineTerbaru->copy()->startOfDay()->diffInDays($tanggalDiselesaikan->copy()->startOfDay(), false);
-
-        return match (true) {
-            $hari <= 0 => 0,
-            $hari <= 3 => 5,
-            $hari <= 7 => 10,
-            $hari <= 14 => 15,
-            default => 20,
-        };
     }
 }

@@ -148,11 +148,14 @@ class PenugasanApiTest extends TestCase
         $response->assertStatus(403);
     }
 
-    public function test_full_workflow_terima_submit_nilai_menghasilkan_nilai_akhir_tanpa_keterlambatan(): void
+    /**
+     * Sejak E4 alur nilai (bobot x realisasi) diganti verifikasi Diterima/Revisi/Ditolak.
+     */
+    public function test_full_workflow_terima_submit_verifikasi_diterima(): void
     {
         $atasan = $this->createUserWithJabatan('KABID');
         $bawahan = $this->createUserWithJabatan('PELAKSANA', $atasan);
-        $tugas = $this->createPenugasan($bawahan, $atasan, ['bobot_persen' => 20]);
+        $tugas = $this->createPenugasan($bawahan, $atasan);
 
         $this->actingAs($bawahan, 'sanctum')
             ->postJson("/api/v1/penugasan/{$tugas->id}/terima")
@@ -168,23 +171,19 @@ class PenugasanApiTest extends TestCase
         $tugas->update(['status' => Penugasan::STATUS_SELESAI, 'tanggal_diselesaikan' => now()]);
 
         $response = $this->actingAs($atasan, 'sanctum')
-            ->postJson("/api/v1/penugasan/{$tugas->id}/nilai", [
-                'realisasi_persen' => 90,
-                'catatan_validasi' => 'Bagus',
-            ]);
+            ->postJson("/api/v1/penugasan/{$tugas->id}/verifikasi", ['hasil' => 'diterima']);
 
         $response->assertStatus(200)
-            ->assertJsonPath('data.status', 'selesai')
-            ->assertJsonPath('data.realisasi_persen', '90.00')
-            ->assertJsonPath('data.persentase_terlambat', '0.00');
+            ->assertJsonPath('data.hasil', 'diterima')
+            ->assertJsonPath('data.kualitas', 'sesuai_ekspektasi')
+            ->assertJsonPath('data.penugasan.status', 'selesai');
 
-        // nilai_awal = bobot_persen(20) x realisasi_persen(90) / 100 = 18, tanpa keterlambatan nilai_akhir sama
         $tugas->refresh();
-        $this->assertEquals(18.0, (float) $tugas->nilai_awal);
-        $this->assertEquals(18.0, (float) $tugas->nilai_akhir);
+        $this->assertTrue($tugas->sudahDiterima());
+        $this->assertTrue($tugas->kuantitas_tercapai);
     }
 
-    public function test_bobot_persen_boleh_ditunda_sampai_saat_nilai(): void
+    public function test_verifikasi_tidak_memerlukan_bobot(): void
     {
         $atasan = $this->createUserWithJabatan('KABID');
         $bawahan = $this->createUserWithJabatan('PELAKSANA', $atasan);
@@ -192,51 +191,46 @@ class PenugasanApiTest extends TestCase
         $store = $this->actingAs($atasan, 'sanctum')->postJson('/api/v1/penugasan', [
             'pegawai_id' => $bawahan->id,
             'jenis' => 'tambahan',
-            'nama_tugas' => 'Bobot ditunda',
+            'nama_tugas' => 'Tanpa bobot',
             'deskripsi' => 'x',
             'tanggal_mulai' => now()->toDateString(),
             'tanggal_selesai' => now()->addDays(7)->toDateString(),
         ]);
 
         $store->assertStatus(201);
-        $this->assertDatabaseHas('knj_penugasan', ['id' => $store->json('data.id'), 'bobot_persen' => null]);
-
         $tugas = Penugasan::findOrFail($store->json('data.id'));
         $tugas->update(['status' => Penugasan::STATUS_SELESAI, 'tanggal_diselesaikan' => now()]);
 
         $this->actingAs($atasan, 'sanctum')
-            ->postJson("/api/v1/penugasan/{$tugas->id}/nilai", ['realisasi_persen' => 90])
-            ->assertStatus(422);
+            ->postJson("/api/v1/penugasan/{$tugas->id}/verifikasi", ['hasil' => 'diterima'])
+            ->assertStatus(200);
 
-        $response = $this->actingAs($atasan, 'sanctum')
-            ->postJson("/api/v1/penugasan/{$tugas->id}/nilai", ['realisasi_persen' => 90, 'bobot_persen' => 50]);
-
-        $response->assertStatus(200);
-        $this->assertEquals(45.0, (float) $tugas->fresh()->nilai_akhir);
+        $this->assertNull($tugas->fresh()->bobot_persen);
+        $this->assertNull($tugas->fresh()->nilai_akhir);
     }
 
-    public function test_nilai_menghitung_potongan_keterlambatan(): void
+    public function test_keterlambatan_tidak_memotong_nilai_tetapi_tercatat_di_verifikasi(): void
     {
         $atasan = $this->createUserWithJabatan('KABID');
         $bawahan = $this->createUserWithJabatan('PELAKSANA', $atasan);
         $tugas = $this->createPenugasan($bawahan, $atasan, [
-            'bobot_persen' => 80,
             'status' => Penugasan::STATUS_SELESAI,
             'deadline_terbaru' => now()->subDays(5),
             'tanggal_diselesaikan' => now(),
+            'ketepatan_waktu' => 'terlambat',
+            'menit_terlambat' => 7200,
+            'hari_terlambat' => 5,
         ]);
 
-        $response = $this->actingAs($atasan, 'sanctum')
-            ->postJson("/api/v1/penugasan/{$tugas->id}/nilai", ['realisasi_persen' => 90]);
+        $this->actingAs($atasan, 'sanctum')
+            ->postJson("/api/v1/penugasan/{$tugas->id}/verifikasi", ['hasil' => 'diterima'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.ketepatan_waktu', 'terlambat');
 
-        // terlambat 5 hari -> 10%. nilai_awal = 0.8 x 90 = 72. nilai_akhir = 72 x 0.9 = 64.8
-        $response->assertStatus(200)
-            ->assertJsonPath('data.persentase_terlambat', '10.00');
-
-        $this->assertEquals(64.8, (float) $tugas->fresh()->nilai_akhir);
+        $this->assertNull($tugas->fresh()->persentase_terlambat);
     }
 
-    public function test_nilai_tidak_bisa_dipanggil_dua_kali(): void
+    public function test_verifikasi_tidak_bisa_dipanggil_dua_kali(): void
     {
         $atasan = $this->createUserWithJabatan('KABID');
         $bawahan = $this->createUserWithJabatan('PELAKSANA', $atasan);
@@ -246,26 +240,26 @@ class PenugasanApiTest extends TestCase
         ]);
 
         $this->actingAs($atasan, 'sanctum')
-            ->postJson("/api/v1/penugasan/{$tugas->id}/nilai", ['realisasi_persen' => 90])
+            ->postJson("/api/v1/penugasan/{$tugas->id}/verifikasi", ['hasil' => 'diterima'])
             ->assertStatus(200);
 
         $this->actingAs($atasan, 'sanctum')
-            ->postJson("/api/v1/penugasan/{$tugas->id}/nilai", ['realisasi_persen' => 80])
+            ->postJson("/api/v1/penugasan/{$tugas->id}/verifikasi", ['hasil' => 'diterima'])
             ->assertStatus(403);
     }
 
-    public function test_pegawai_cannot_nilai_own_task(): void
+    public function test_pegawai_cannot_verifikasi_own_task(): void
     {
         $atasan = $this->createUserWithJabatan('KABID');
         $bawahan = $this->createUserWithJabatan('PELAKSANA', $atasan);
         $tugas = $this->createPenugasan($bawahan, $atasan, ['status' => Penugasan::STATUS_SELESAI, 'tanggal_diselesaikan' => now()]);
 
         $this->actingAs($bawahan, 'sanctum')
-            ->postJson("/api/v1/penugasan/{$tugas->id}/nilai", ['realisasi_persen' => 100])
+            ->postJson("/api/v1/penugasan/{$tugas->id}/verifikasi", ['hasil' => 'diterima'])
             ->assertStatus(403);
     }
 
-    public function test_revisi_pasca_selesai_sebelum_dinilai_lalu_kembali_ke_selesai(): void
+    public function test_revisi_pasca_selesai_sebelum_diterima(): void
     {
         $atasan = $this->createUserWithJabatan('KABID');
         $bawahan = $this->createUserWithJabatan('PELAKSANA', $atasan);
@@ -274,17 +268,18 @@ class PenugasanApiTest extends TestCase
         $deadlineBaru = now()->addDays(3)->toDateString();
 
         $response = $this->actingAs($atasan, 'sanctum')
-            ->postJson("/api/v1/penugasan/{$tugas->id}/revisi", [
-                'catatan_revisi' => 'Perbaiki lampiran',
-                'deadline_baru' => $deadlineBaru,
+            ->postJson("/api/v1/penugasan/{$tugas->id}/verifikasi", [
+                'hasil' => 'revisi',
+                'catatan' => 'Perbaiki lampiran',
+                'deadline_revisi' => $deadlineBaru,
             ]);
 
-        $response->assertStatus(200)->assertJsonPath('data.status', 'revisi');
-        $this->assertDatabaseHas('knj_histori_revisi', ['penugasan_id' => $tugas->id, 'revisi_ke' => 1]);
-        $this->assertEquals($deadlineBaru, $tugas->fresh()->deadline_terbaru->toDateString());
+        $response->assertStatus(200)->assertJsonPath('data.penugasan.status', 'revisi');
+        $this->assertDatabaseHas('knj_verifikasi', ['penugasan_id' => $tugas->id, 'hasil' => 'revisi', 'catatan' => 'Perbaiki lampiran']);
+        $this->assertSame($deadlineBaru.' 23:59:59', $tugas->fresh()->deadline_terbaru->format('Y-m-d H:i:s'));
     }
 
-    public function test_revisi_ditolak_jika_sudah_dinilai(): void
+    public function test_revisi_ditolak_jika_sudah_diterima(): void
     {
         $atasan = $this->createUserWithJabatan('KABID');
         $bawahan = $this->createUserWithJabatan('PELAKSANA', $atasan);
@@ -292,12 +287,14 @@ class PenugasanApiTest extends TestCase
             'status' => Penugasan::STATUS_SELESAI,
             'tanggal_diselesaikan' => now(),
             'realisasi_persen' => 90,
+            'verifikasi_diterima_at' => now(),
         ]);
 
         $this->actingAs($atasan, 'sanctum')
-            ->postJson("/api/v1/penugasan/{$tugas->id}/revisi", [
-                'catatan_revisi' => 'x',
-                'deadline_baru' => now()->addDays(3)->toDateString(),
+            ->postJson("/api/v1/penugasan/{$tugas->id}/verifikasi", [
+                'hasil' => 'revisi',
+                'catatan' => 'x',
+                'deadline_revisi' => now()->addDays(3)->toDateString(),
             ])
             ->assertStatus(403);
     }

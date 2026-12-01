@@ -107,7 +107,7 @@ class KetepatanWaktuTest extends TestCase
     {
         $penugasan = $this->ajukanSelesaiPada($this->tugasBerjalan('2027-03-10 14:00:00'), '2027-03-10 15:00:00');
 
-        app(PenugasanActionService::class)->revisi($penugasan, ['catatan_revisi' => 'Lengkapi', 'deadline_baru' => '2027-03-15 23:59:59'], $this->atasan);
+        app(PenugasanActionService::class)->verifikasi($penugasan, ['hasil' => 'revisi', 'catatan' => 'Lengkapi', 'deadline_revisi' => '2027-03-15 23:59:59'], $this->atasan);
         $penugasan = $this->ajukanSelesaiPada($penugasan, '2027-03-12 09:00:00');
 
         $this->assertSame(KetepatanWaktu::Terlambat, $penugasan->ketepatan_waktu);
@@ -120,7 +120,7 @@ class KetepatanWaktuTest extends TestCase
         $penugasan = $this->ajukanSelesaiPada($this->tugasBerjalan('2027-03-10 14:00:00'), '2027-03-10 10:00:00');
         $this->assertSame(KetepatanWaktu::TepatWaktu, $penugasan->ketepatan_waktu);
 
-        app(PenugasanActionService::class)->revisi($penugasan, ['catatan_revisi' => 'Lengkapi', 'deadline_baru' => '2027-03-12 12:00:00'], $this->atasan);
+        app(PenugasanActionService::class)->verifikasi($penugasan, ['hasil' => 'revisi', 'catatan' => 'Lengkapi', 'deadline_revisi' => '2027-03-12 12:00:00'], $this->atasan);
         $penugasan = $this->ajukanSelesaiPada($penugasan, '2027-03-12 12:30:00');
 
         $this->assertSame(KetepatanWaktu::Terlambat, $penugasan->ketepatan_waktu);

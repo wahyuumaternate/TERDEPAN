@@ -123,7 +123,9 @@ class PenugasanWebFlowTest extends TestCase
         $this->assertFalse(\Illuminate\Support\Facades\Route::has('penugasan.tim.detail-anggota'));
         $this->assertFalse(\Illuminate\Support\Facades\Route::has('penugasan.tim.overview'));
         $this->assertFalse(\Illuminate\Support\Facades\Route::has('penugasan.tim.catatan-monitoring'));
-        $this->assertTrue(\Illuminate\Support\Facades\Route::has('penugasan.tim.preview-penilaian'));
+        // E4: pratinjau nilai (bobot x realisasi) diganti verifikasi.
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('penugasan.tim.preview-penilaian'));
+        $this->assertTrue(\Illuminate\Support\Facades\Route::has('penugasan.verifikasi'));
     }
 
     public function test_route_lama_berikan_tugas_dan_validasi_redirect_ke_tab_diberikan(): void
@@ -135,7 +137,7 @@ class PenugasanWebFlowTest extends TestCase
             ->assertRedirect(route('penugasan.tugas-saya', ['tab' => 'diberikan']));
     }
 
-    public function test_full_flow_berikan_tugas_sampai_dinilai(): void
+    public function test_full_flow_berikan_tugas_sampai_diterima(): void
     {
         // 1. Atasan memberikan tugas lewat wizard (POST penugasan.store)
         $response = $this->actingAs($this->atasan)->post(route('penugasan.store'), [
@@ -183,24 +185,28 @@ class PenugasanWebFlowTest extends TestCase
             ->assertJson(['success' => true]);
         $this->assertSame('selesai', $penugasan->fresh()->status);
 
-        // 6. Atasan menilai (POST penugasan.nilai). Sejak E2 bobot tidak diisi saat membuat tugas,
-        // jadi alur nilai lama (sampai E4) meminta bobot saat menilai.
-        $nilaiResponse = $this->actingAs($this->atasan)
-            ->post(route('penugasan.nilai', $penugasan->id), [
-                'realisasi_persen' => 90,
-                'bobot_persen' => 50,
-            ]);
-        $nilaiResponse->assertJson(['success' => true]);
+        // 6. Atasan memverifikasi (PRD E4): Diterima dengan kualitas Di Atas Ekspektasi + catatan.
+        $this->actingAs($this->atasan)->get(route('penugasan.show', $penugasan->id))
+            ->assertOk()
+            ->assertSee('id="formVerifikasi"', false);
+
+        $this->actingAs($this->atasan)
+            ->postJson(route('penugasan.verifikasi', $penugasan->id), [
+                'hasil' => 'diterima',
+                'kualitas' => 'di_atas_ekspektasi',
+                'catatan' => 'Hasil sangat rapi',
+            ])
+            ->assertJson(['success' => true]);
 
         $penugasan->refresh();
         $this->assertSame('selesai', $penugasan->status);
-        $this->assertEquals(90, $penugasan->realisasi_persen);
-        $this->assertEquals(45.0, (float) $penugasan->nilai_akhir); // 50 * 90 / 100, tanpa potongan terlambat
+        $this->assertTrue($penugasan->sudahDiterima());
 
         // 7. Bawahan melihat hasil akhir di halaman detail
         $this->actingAs($this->bawahan)->get(route('penugasan.show', $penugasan->id))
             ->assertStatus(200)
-            ->assertSee('45');
+            ->assertSee('Di Atas Ekspektasi')
+            ->assertSee('Diterima, terkunci');
     }
 
     public function test_wizard_berikan_tugas_grup_per_orang(): void
@@ -294,14 +300,17 @@ class PenugasanWebFlowTest extends TestCase
         $this->actingAs($this->atasan)->get(route('penugasan.show', $penugasan->id))->assertStatus(200);
     }
 
-    public function test_preview_penilaian_endpoint(): void
+    /**
+     * E4: endpoint pratinjau nilai lama dihapus; hasil verifikasi dicatat di riwayat.
+     */
+    public function test_verifikasi_tercatat_dan_pratinjau_nilai_lama_tidak_ada(): void
     {
         $penugasan = Penugasan::create([
             'pegawai_id' => $this->bawahan->id,
             'pemberi_tugas_id' => $this->atasan->id,
             'is_mandiri' => false,
             'jenis' => 'tambahan',
-            'nama_tugas' => 'Tugas Preview',
+            'nama_tugas' => 'Tugas Verifikasi',
             'deskripsi' => 'x',
             'tanggal_mulai' => now()->subDays(3),
             'tanggal_selesai' => now()->addDays(3),
@@ -310,16 +319,13 @@ class PenugasanWebFlowTest extends TestCase
             'tanggal_diselesaikan' => now(),
         ]);
 
-        $response = $this->actingAs($this->atasan)->postJson(route('penugasan.tim.preview-penilaian'), [
-            'penugasan_id' => $penugasan->id,
-            'bobot_persen' => 60,
-            'realisasi_persen' => 80,
-        ]);
+        $this->actingAs($this->atasan)->postJson('/penugasan/tim/preview-penilaian', ['penugasan_id' => $penugasan->id])
+            ->assertNotFound();
 
-        $response->assertJson([
-            'success' => true,
-            'data' => ['nilai_akhir' => 48.0],
-        ]);
+        $this->actingAs($this->atasan)->postJson(route('penugasan.verifikasi', $penugasan->id), ['hasil' => 'diterima'])
+            ->assertJson(['success' => true]);
+
+        $this->assertDatabaseHas('knj_verifikasi', ['penugasan_id' => $penugasan->id, 'hasil' => 'diterima', 'kualitas' => 'sesuai_ekspektasi']);
     }
 
     /**

@@ -18,6 +18,7 @@ use Modules\Penugasan\Models\Progress;
 use Modules\Penugasan\Models\RencanaAksi;
 use Modules\Penugasan\Models\Rhk;
 use Modules\Penugasan\Models\Skp;
+use Modules\Penugasan\Models\Verifikasi;
 use Modules\TerminalData\Models\TdFile;
 use Modules\TerminalData\Models\TdFolder;
 use Modules\TerminalData\Policies\TdFilePolicy;
@@ -55,6 +56,7 @@ class AppServiceProvider extends ServiceProvider
             'kinerja_skp' => Skp::class,
             'kinerja_rhk' => Rhk::class,
             'kinerja_rencana_aksi' => RencanaAksi::class,
+            'kinerja_verifikasi' => Verifikasi::class,
             'td_folder' => TdFolder::class,
             'td_file' => TdFile::class,
         ]);

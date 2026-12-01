@@ -81,6 +81,10 @@ class PenugasanPolicy
      */
     public function update(User $user, Penugasan $tugas): bool
     {
+        if ($tugas->terkunci()) {
+            return false;
+        }
+
         if ($user->id === $tugas->pemberi_tugas_id
             && in_array($tugas->status, [Penugasan::STATUS_PENDING, Penugasan::STATUS_PROSES], true)) {
             return true;
@@ -142,7 +146,7 @@ class PenugasanPolicy
      */
     public function submit(User $user, Penugasan $tugas): bool
     {
-        if ($user->id !== $tugas->pegawai_id) {
+        if ($user->id !== $tugas->pegawai_id || $tugas->terkunci()) {
             return false;
         }
 
@@ -154,7 +158,7 @@ class PenugasanPolicy
      */
     public function uploadEviden(User $user, Penugasan $tugas): bool
     {
-        if ($user->id !== $tugas->pegawai_id) {
+        if ($user->id !== $tugas->pegawai_id || $tugas->terkunci()) {
             return false;
         }
 
@@ -162,25 +166,14 @@ class PenugasanPolicy
     }
 
     /**
-     * Determine if user can menilai tugas (isi realisasi -> nilai akhir final)
-     * Hanya berlaku pada tugas Selesai yang belum pernah dinilai (realisasi_persen masih NULL).
+     * PRD E4: pemberi tugas memverifikasi tugas Selesai yang belum Diterima. Pada grup
+     * kolektif hanya tugas koordinator yang diverifikasi (hasilnya berlaku untuk anggota).
      */
-    public function nilai(User $user, Penugasan $tugas): bool
+    public function verifikasi(User $user, Penugasan $tugas): bool
     {
         return $user->id === $tugas->pemberi_tugas_id
-            && $tugas->status === Penugasan::STATUS_SELESAI
-            && $tugas->realisasi_persen === null;
-    }
-
-    /**
-     * Determine if user can memberi revisi pasca-Selesai (aturan E8)
-     * Tidak berlaku lagi begitu tugas sudah dinilai.
-     */
-    public function revisi(User $user, Penugasan $tugas): bool
-    {
-        return $user->id === $tugas->pemberi_tugas_id
-            && $tugas->status === Penugasan::STATUS_SELESAI
-            && $tugas->realisasi_persen === null;
+            && $tugas->menungguVerifikasi()
+            && ($tugas->mode_grup !== Penugasan::MODE_GRUP_KOLEKTIF || $tugas->is_koordinator);
     }
 
     /**
@@ -211,6 +204,7 @@ class PenugasanPolicy
     public function ajukanPerpanjangan(User $user, Penugasan $tugas): bool
     {
         return $user->id === $tugas->pegawai_id
+            && ! $tugas->terkunci()
             && in_array($tugas->status, [Penugasan::STATUS_PROSES, Penugasan::STATUS_REVISI]);
     }
 

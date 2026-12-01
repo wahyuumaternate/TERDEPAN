@@ -7,7 +7,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Penugasan\Models\Penugasan;
 use Modules\Penugasan\Notifications\PenugasanBaruNotification;
 use Modules\Penugasan\Notifications\PenugasanDeadlineReminderNotification;
-use Modules\Penugasan\Notifications\PenugasanDinilaiNotification;
+use Modules\Penugasan\Notifications\PenugasanDiverifikasiNotification;
 use Modules\Penugasan\Notifications\PenugasanRevisiNotification;
 use NotificationChannels\WebPush\WebPushChannel;
 use Tests\TestCase;
@@ -24,7 +24,7 @@ class PenugasanNotificationsTest extends TestCase
         return [
             'baru' => [PenugasanBaruNotification::class],
             'revisi' => [PenugasanRevisiNotification::class],
-            'dinilai' => [PenugasanDinilaiNotification::class],
+            'diverifikasi' => [PenugasanDiverifikasiNotification::class],
             'deadline reminder' => [PenugasanDeadlineReminderNotification::class],
         ];
     }

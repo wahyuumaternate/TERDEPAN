@@ -30,7 +30,7 @@
     <section class="section">
         <!-- Stats Cards -->
         <div class="row mb-4">
-            @foreach (['total' => ['Total', 'primary'], 'pending' => ['Pending', 'secondary'], 'proses' => ['Proses', 'primary'], 'terlambat' => ['Terlambat', 'danger'], 'menunggu_nilai' => ['Menunggu Nilai', 'info'], 'selesai' => ['Selesai', 'success']] as $key => [$label, $color])
+            @foreach (['total' => ['Total', 'primary'], 'pending' => ['Pending', 'secondary'], 'proses' => ['Proses', 'primary'], 'terlambat' => ['Terlambat', 'danger'], 'menunggu_nilai' => ['Menunggu Verifikasi', 'info'], 'selesai' => ['Diterima', 'success']] as $key => [$label, $color])
                 <div class="col">
                     <div class="card info-card shadow-sm border-0">
                         <div class="card-body text-center py-3">

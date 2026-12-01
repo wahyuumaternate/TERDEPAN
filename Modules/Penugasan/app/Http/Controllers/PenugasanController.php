@@ -18,12 +18,12 @@ use Modules\Penugasan\Http\Requests\Penugasan\AjukanPerpanjanganRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\ApproveMandiriRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\KaitkanRencanaAksiRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\PutuskanPerpanjanganRequest;
-use Modules\Penugasan\Http\Requests\Penugasan\RevisiPenugasanRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\StoreLampiranRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\StorePenugasanGrupRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\StorePenugasanRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\TerimaPenugasanRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\UpdatePenugasanRequest;
+use Modules\Penugasan\Http\Requests\Verifikasi\VerifikasiPenugasanRequest;
 use Modules\Penugasan\Models\Penugasan;
 use Modules\Penugasan\Models\PenugasanLampiran;
 use Modules\Penugasan\Models\PerpanjanganWaktu;
@@ -41,7 +41,7 @@ use Modules\TerminalData\Services\FileManagerService;
  *
  * Mengikuti docs/plan/08-rencana_implementasi_tampilan_web_penugasan.md:
  * "Tugas Saya" dan "Tugas yang Saya Berikan" digabung dalam tugasSaya() lewat
- * query param ?tab=. Seluruh logic aksi (terima/tolak/nilai/dst) didelegasikan
+ * query param ?tab=. Seluruh logic aksi (terima/tolak/verifikasi/dst) didelegasikan
  * ke PenugasanActionService yang sama dipakai Api\PenugasanController, supaya
  * web tidak lagi drift dari aturan bisnis di API (dok. 08 §4.2).
  */
@@ -139,8 +139,8 @@ class PenugasanController extends Controller
             'pending' => (clone $statsQuery)->where('status', Penugasan::STATUS_PENDING)->count(),
             'proses' => (clone $statsQuery)->whereIn('status', [Penugasan::STATUS_PROSES, Penugasan::STATUS_REVISI])->count(),
             'terlambat' => (clone $statsQuery)->where('status', Penugasan::STATUS_TERLAMBAT)->count(),
-            'menunggu_nilai' => (clone $statsQuery)->where('status', Penugasan::STATUS_SELESAI)->whereNull('realisasi_persen')->count(),
-            'selesai' => (clone $statsQuery)->where('status', Penugasan::STATUS_SELESAI)->whereNotNull('realisasi_persen')->count(),
+            'menunggu_nilai' => (clone $statsQuery)->antreVerifikasi()->count(),
+            'selesai' => (clone $statsQuery)->diterimaVerifikasi()->count(),
         ];
 
         return view('penugasan::penugasan.daftar', compact('penugasan', 'bidangList', 'stats', 'jenis'));
@@ -282,6 +282,7 @@ class PenugasanController extends Controller
             'revisi' => (clone $base)->where('status', Penugasan::STATUS_REVISI)->count(),
             'terlambat' => (clone $base)->where('status', Penugasan::STATUS_TERLAMBAT)->count(),
             'selesai' => (clone $base)->where('status', Penugasan::STATUS_SELESAI)->count(),
+            'menunggu_verifikasi' => (clone $base)->antreVerifikasi()->count(),
         ];
     }
 
@@ -363,6 +364,7 @@ class PenugasanController extends Controller
             'buktiDukung.file',
             'progress' => fn ($q) => $q->orderByDesc('tanggal'),
             'historyRevisi' => fn ($q) => $q->with('direvisiOleh:id,nama')->orderByDesc('revisi_ke'),
+            'verifikasi.verifikator:id,nama',
             'perpanjanganWaktu' => fn ($q) => $q->orderByDesc('created_at'),
             'grupAnggota.pegawai:id,nama',
             'grupAnggota.rencanaAksi.rhk:id,urutan,jenis,teks_rhk',
@@ -382,8 +384,7 @@ class PenugasanController extends Controller
             'update' => Gate::forUser($user)->allows('update', $penugasan),
             'delete' => Gate::forUser($user)->allows('delete', $penugasan),
             'uploadEviden' => Gate::forUser($user)->allows('uploadEviden', $penugasan),
-            'nilai' => Gate::forUser($user)->allows('nilai', $penugasan),
-            'revisi' => Gate::forUser($user)->allows('revisi', $penugasan),
+            'verifikasi' => Gate::forUser($user)->allows('verifikasi', $penugasan),
             'approveMandiri' => Gate::forUser($user)->allows('approveMandiri', $penugasan),
             'rejectMandiri' => Gate::forUser($user)->allows('rejectMandiri', $penugasan),
             'ajukanPerpanjangan' => Gate::forUser($user)->allows('ajukanPerpanjangan', $penugasan),
@@ -418,7 +419,7 @@ class PenugasanController extends Controller
             'progress_persen' => (float) $penugasan->progress_persen,
             'attached_files_count' => $penugasan->buktiDukung()->count(),
             'progress_count' => $penugasan->progress()->count(),
-            'history_revisi_count' => $penugasan->historyRevisi()->count(),
+            'history_revisi_count' => $penugasan->historyRevisi()->count() + $penugasan->verifikasi()->count(),
             'perpanjangan_waktu_count' => $penugasan->perpanjanganWaktu()->count(),
         ]);
     }
@@ -510,40 +511,22 @@ class PenugasanController extends Controller
     }
 
     /**
-     * Atasan mengisi realisasi tugas berstatus Selesai yang belum pernah dinilai.
+     * PRD E4: verifikasi tugas Selesai — Diterima, Revisi, atau Ditolak.
      */
-    public function nilai(Request $request, string $id)
+    public function verifikasi(VerifikasiPenugasanRequest $request, string $id)
     {
         try {
-            $penugasan = Penugasan::findOrFail($id);
-            $validated = $request->validate(PenugasanActionService::aturanNilai());
+            $verifikasi = $this->actionService->verifikasi(Penugasan::findOrFail($id), $request->validated(), $request->user());
 
-            $penugasan = $this->actionService->nilai($penugasan, $validated, $request->user());
+            $pesan = match ($verifikasi->hasil->value) {
+                'diterima' => 'Tugas diterima',
+                'revisi' => 'Revisi dikirim ke pegawai',
+                default => 'Tugas ditandai tidak diterima',
+            };
 
-            return response()->json(['success' => true, 'message' => 'Penilaian berhasil disimpan', 'data' => $penugasan]);
+            return response()->json(['success' => true, 'message' => $pesan, 'data' => $verifikasi]);
         } catch (AuthorizationException $e) {
             return response()->json(['success' => false, 'message' => 'Tidak memiliki izin untuk melakukan aksi ini'], 403);
-        } catch (ValidationException $e) {
-            return response()->json(['success' => false, 'message' => collect($e->errors())->flatten()->first(), 'errors' => $e->errors()], 422);
-        }
-    }
-
-    /**
-     * Atasan memberi revisi pasca-Selesai, hanya sebelum dinilai (aturan E8).
-     */
-    public function revisi(RevisiPenugasanRequest $request, string $id)
-    {
-        try {
-            $penugasan = Penugasan::findOrFail($id);
-            $validated = $request->validated();
-
-            $penugasan = $this->actionService->revisi($penugasan, $validated, $request->user());
-
-            return response()->json(['success' => true, 'message' => 'Revisi berhasil diberikan', 'data' => $penugasan]);
-        } catch (AuthorizationException $e) {
-            return response()->json(['success' => false, 'message' => 'Tidak memiliki izin untuk melakukan aksi ini'], 403);
-        } catch (ValidationException $e) {
-            return response()->json(['success' => false, 'message' => collect($e->errors())->flatten()->first(), 'errors' => $e->errors()], 422);
         }
     }
 

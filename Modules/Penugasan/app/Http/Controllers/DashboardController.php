@@ -66,12 +66,10 @@ class DashboardController extends Controller
                         ->where('status', Penugasan::STATUS_PROSES)
                         ->count(),
                     'validasi' => Penugasan::where('pegawai_id', $user->id)
-                        ->where('status', Penugasan::STATUS_SELESAI)
-                        ->whereNull('realisasi_persen')
+                        ->antreVerifikasi()
                         ->count(),
                     'selesai' => Penugasan::where('pegawai_id', $user->id)
-                        ->where('status', Penugasan::STATUS_SELESAI)
-                        ->whereNotNull('realisasi_persen')
+                        ->diterimaVerifikasi()
                         ->count(),
                 ],
                 'tugas_tambahan' => [

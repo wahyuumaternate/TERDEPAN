@@ -20,8 +20,8 @@ Route::middleware(['auth:sanctum'])->prefix('v1')->group(function () {
         Route::post('/approve-mandiri', [PenugasanController::class, 'approveMandiri'])->name('penugasan.approve-mandiri');
         Route::post('/reject-mandiri', [PenugasanController::class, 'rejectMandiri'])->name('penugasan.reject-mandiri');
         Route::post('/submit', [PenugasanController::class, 'submit'])->name('penugasan.submit');
-        Route::post('/nilai', [PenugasanController::class, 'nilai'])->name('penugasan.nilai');
-        Route::post('/revisi', [PenugasanController::class, 'revisi'])->name('penugasan.revisi');
+        Route::get('/verifikasi', [PenugasanController::class, 'riwayatVerifikasi'])->name('penugasan.verifikasi.index');
+        Route::post('/verifikasi', [PenugasanController::class, 'verifikasi'])->name('penugasan.verifikasi');
         Route::post('/progress', [PenugasanController::class, 'updateProgress'])->name('penugasan.progress');
         Route::post('/rencana-aksi', [PenugasanController::class, 'kaitkanRencanaAksi'])->name('penugasan.kaitkan-rencana-aksi');
         Route::get('/bukti-dukung', [PenugasanController::class, 'daftarBuktiDukung'])->name('penugasan.bukti-dukung.index');

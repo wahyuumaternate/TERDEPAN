@@ -5,6 +5,7 @@ namespace Modules\Penugasan\Models;
 use App\Models\Concerns\SerializesDatesWithOffset;
 use App\Models\User;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,6 +15,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 use Modules\Penugasan\Database\Factories\PenugasanFactory;
 use Modules\Penugasan\Enums\KetepatanWaktu;
+use Modules\Penugasan\Enums\RatingEkspektasi;
 
 class Penugasan extends Model
 {
@@ -71,6 +73,9 @@ class Penugasan extends Model
         'menit_terlambat',
         'hari_terlambat',
         'diajukan_selesai_pertama_at',
+        'kualitas',
+        'kuantitas_tercapai',
+        'verifikasi_diterima_at',
     ];
 
     protected $casts = [
@@ -81,6 +86,9 @@ class Penugasan extends Model
         'menit_terlambat' => 'integer',
         'hari_terlambat' => 'integer',
         'diajukan_selesai_pertama_at' => 'datetime',
+        'kualitas' => RatingEkspektasi::class,
+        'kuantitas_tercapai' => 'boolean',
+        'verifikasi_diterima_at' => 'datetime',
         'tanggal_diselesaikan' => 'datetime',
         'validated_at' => 'datetime',
         'diterima_at' => 'datetime',
@@ -137,6 +145,11 @@ class Penugasan extends Model
 
     public const STATUS_DITOLAK = 'ditolak';
 
+    /**
+     * Hasil verifikasi Ditolak (PRD FR-4.6): final, berbeda dari STATUS_DITOLAK (penolakan tugas oleh pegawai).
+     */
+    public const STATUS_TIDAK_DITERIMA = 'tidak_diterima';
+
     public const STATUSES = [
         self::STATUS_PENDING,
         self::STATUS_PROSES,
@@ -144,6 +157,7 @@ class Penugasan extends Model
         self::STATUS_TERLAMBAT,
         self::STATUS_SELESAI,
         self::STATUS_DITOLAK,
+        self::STATUS_TIDAK_DITERIMA,
     ];
 
     /**
@@ -254,6 +268,64 @@ class Penugasan extends Model
     }
 
     /**
+     * Riwayat verifikasi, terbaru lebih dulu (FR-4.8).
+     */
+    public function verifikasi(): HasMany
+    {
+        return $this->hasMany(Verifikasi::class, 'penugasan_id')->latest()->orderByDesc('id');
+    }
+
+    /**
+     * Tugas sudah Diterima pada verifikasi (atau sudah dinilai dengan model lama).
+     */
+    public function sudahDiterima(): bool
+    {
+        return $this->verifikasi_diterima_at !== null;
+    }
+
+    /**
+     * FR-4.7: tugas Diterima atau Tidak Diterima tidak bisa diubah lagi. Penguncian periode
+     * ditambahkan di E6.
+     */
+    public function terkunci(): bool
+    {
+        return $this->sudahDiterima() || $this->status === self::STATUS_TIDAK_DITERIMA;
+    }
+
+    public function menungguVerifikasi(): bool
+    {
+        return $this->status === self::STATUS_SELESAI && ! $this->sudahDiterima();
+    }
+
+    /**
+     * Label status untuk tampilan; Selesai dibedakan menunggu verifikasi atau sudah diterima.
+     */
+    public function statusLabel(): string
+    {
+        return match ($this->status) {
+            self::STATUS_SELESAI => $this->sudahDiterima() ? 'Diterima' : 'Menunggu Verifikasi',
+            self::STATUS_TIDAK_DITERIMA => 'Tidak Diterima',
+            default => ucfirst($this->status),
+        };
+    }
+
+    /**
+     * @param  Builder<Penugasan>  $query
+     */
+    public function scopeAntreVerifikasi(Builder $query): void
+    {
+        $query->where('status', self::STATUS_SELESAI)->whereNull('verifikasi_diterima_at');
+    }
+
+    /**
+     * @param  Builder<Penugasan>  $query
+     */
+    public function scopeDiterimaVerifikasi(Builder $query): void
+    {
+        $query->where('status', self::STATUS_SELESAI)->whereNotNull('verifikasi_diterima_at');
+    }
+
+    /**
      * Rencana aksi penerima yang menjadi kaitan tugas ini (FR-2.2).
      */
     public function rencanaAksi(): BelongsTo
@@ -351,26 +423,6 @@ class Penugasan extends Model
             $this->menit_terlambat < 1440 => trim(intdiv($this->menit_terlambat, 60).' jam '.($this->menit_terlambat % 60 ?: '').($this->menit_terlambat % 60 ? ' menit' : '')),
             default => "{$this->hari_terlambat} hari",
         };
-    }
-
-    /**
-     * Nilai awal = Bobot (pecahan) x Realisasi, sebelum dipotong keterlambatan.
-     */
-    public function hitungNilaiAwal(): ?float
-    {
-        if ($this->bobot_persen === null || $this->realisasi_persen === null) {
-            return null;
-        }
-
-        return round(((float) $this->bobot_persen * (float) $this->realisasi_persen) / 100, 2);
-    }
-
-    /**
-     * Nilai akhir = Nilai awal x (1 - Persentase Terlambat).
-     */
-    public function hitungNilaiAkhir(float $nilaiAwal, float $persentaseTerlambat): float
-    {
-        return round($nilaiAwal * (1 - $persentaseTerlambat / 100), 2);
     }
 
     /**

@@ -9,7 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Modules\Penugasan\Models\Penugasan;
 use Modules\Penugasan\Notifications\PenugasanBaruNotification;
-use Modules\Penugasan\Notifications\PenugasanDinilaiNotification;
+use Modules\Penugasan\Notifications\PenugasanDiverifikasiNotification;
 use Modules\Penugasan\Notifications\PenugasanRevisiNotification;
 use Modules\Penugasan\Services\PenugasanActionService;
 use Tests\TestCase;
@@ -95,7 +95,7 @@ class PenugasanActionServiceNotifiesTest extends TestCase
         Notification::assertNothingSent();
     }
 
-    public function test_nilai_mengirim_notifikasi_ke_pegawai(): void
+    public function test_verifikasi_diterima_mengirim_notifikasi_ke_pegawai(): void
     {
         Notification::fake();
 
@@ -104,13 +104,12 @@ class PenugasanActionServiceNotifiesTest extends TestCase
             'pemberi_tugas_id' => $this->atasan->id,
             'status' => Penugasan::STATUS_SELESAI,
             'realisasi_persen' => null,
-            'bobot_persen' => 20,
         ]);
 
         $service = app(PenugasanActionService::class);
-        $service->nilai($penugasan, ['realisasi_persen' => 80], $this->atasan);
+        $service->verifikasi($penugasan, ['hasil' => 'diterima'], $this->atasan);
 
-        Notification::assertSentTo($this->bawahan, PenugasanDinilaiNotification::class);
+        Notification::assertSentTo($this->bawahan, PenugasanDiverifikasiNotification::class);
     }
 
     public function test_revisi_mengirim_notifikasi_ke_pegawai(): void
@@ -122,13 +121,13 @@ class PenugasanActionServiceNotifiesTest extends TestCase
             'pemberi_tugas_id' => $this->atasan->id,
             'status' => Penugasan::STATUS_SELESAI,
             'realisasi_persen' => null,
-            'bobot_persen' => 20,
         ]);
 
         $service = app(PenugasanActionService::class);
-        $service->revisi($penugasan, [
-            'catatan_revisi' => 'Perbaiki lampiran',
-            'deadline_baru' => now()->addDays(3)->toDateString(),
+        $service->verifikasi($penugasan, [
+            'hasil' => 'revisi',
+            'catatan' => 'Perbaiki lampiran',
+            'deadline_revisi' => now()->addDays(3)->toDateString(),
         ], $this->atasan);
 
         Notification::assertSentTo($this->bawahan, PenugasanRevisiNotification::class);

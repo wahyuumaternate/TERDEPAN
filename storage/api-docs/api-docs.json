@@ -1325,13 +1325,13 @@
                 ]
             }
         },
-        "/penugasan/{id}/nilai": {
-            "post": {
+        "/penugasan/{id}/verifikasi": {
+            "get": {
                 "tags": [
                     "Penugasan"
                 ],
-                "summary": "Atasan mengisi realisasi (selesai, belum dinilai). Menghitung nilai_awal, persentase_terlambat, nilai_akhir",
-                "operationId": "59f289465cb056de02daf1ec1b0d69b7",
+                "summary": "Riwayat verifikasi tugas (terbaru dulu): hasil, kualitas, kuantitas, ketepatan waktu, catatan, verifikator",
+                "operationId": "77df4d187d0d19b6752d0800b730edf0",
                 "parameters": [
                     {
                         "name": "id",
@@ -1342,42 +1342,12 @@
                         }
                     }
                 ],
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "required": [
-                                    "realisasi_persen"
-                                ],
-                                "properties": {
-                                    "realisasi_persen": {
-                                        "type": "number",
-                                        "example": 90
-                                    },
-                                    "bobot_persen": {
-                                        "description": "Wajib jika belum pernah diisi sebelumnya",
-                                        "type": "number",
-                                        "example": 80
-                                    },
-                                    "catatan_validasi": {
-                                        "type": "string"
-                                    }
-                                },
-                                "type": "object"
-                            }
-                        }
-                    }
-                },
                 "responses": {
                     "200": {
                         "description": "OK"
                     },
                     "403": {
-                        "description": "Tidak memiliki izin"
-                    },
-                    "422": {
-                        "description": "Validasi gagal, status tidak sesuai, atau sudah dinilai"
+                        "description": "Tidak memiliki akses"
                     }
                 },
                 "security": [
@@ -1385,15 +1355,13 @@
                         "bearerAuth": []
                     }
                 ]
-            }
-        },
-        "/penugasan/{id}/revisi": {
+            },
             "post": {
                 "tags": [
                     "Penugasan"
                 ],
-                "summary": "Atasan memberi revisi pasca-Selesai, hanya sebelum dinilai (selesai -> revisi, deadline_terbaru diperbarui)",
-                "operationId": "4c8128be5791ee7cb404dd4fe59083a2",
+                "summary": "Pemberi tugas memverifikasi tugas Selesai: diterima (kualitas bawaan sesuai_ekspektasi, tugas terkunci), revisi (wajib catatan + deadline_revisi), ditolak (status tidak_diterima, final). Kolektif: verifikasi tugas koordinator berlaku untuk semua anggota",
+                "operationId": "6c02b4d2fab9a527e043758adc29fbfc",
                 "parameters": [
                     {
                         "name": "id",
@@ -1410,15 +1378,32 @@
                         "application/json": {
                             "schema": {
                                 "required": [
-                                    "catatan_revisi",
-                                    "deadline_baru"
+                                    "hasil"
                                 ],
                                 "properties": {
-                                    "catatan_revisi": {
+                                    "hasil": {
+                                        "type": "string",
+                                        "enum": [
+                                            "diterima",
+                                            "revisi",
+                                            "ditolak"
+                                        ]
+                                    },
+                                    "kualitas": {
+                                        "description": "Untuk diterima; kosong = sesuai_ekspektasi",
+                                        "type": "string",
+                                        "enum": [
+                                            "di_bawah_ekspektasi",
+                                            "sesuai_ekspektasi",
+                                            "di_atas_ekspektasi"
+                                        ]
+                                    },
+                                    "catatan": {
+                                        "description": "Wajib untuk revisi, ditolak, atau kualitas selain sesuai_ekspektasi",
                                         "type": "string"
                                     },
-                                    "deadline_baru": {
-                                        "description": "Tanpa jam = 23:59:59 WIT",
+                                    "deadline_revisi": {
+                                        "description": "Wajib untuk revisi; tanpa jam = 23:59:59 WIT",
                                         "type": "string",
                                         "example": "2026-08-20 10:00"
                                     }
@@ -1433,10 +1418,10 @@
                         "description": "OK"
                     },
                     "403": {
-                        "description": "Tidak memiliki izin"
+                        "description": "Bukan pemberi tugas, tugas belum Selesai/sudah diterima, atau anggota kolektif non-koordinator"
                     },
                     "422": {
-                        "description": "Status tidak sesuai atau sudah dinilai"
+                        "description": "Validasi gagal"
                     }
                 },
                 "security": [
@@ -4469,7 +4454,7 @@
         },
         {
             "name": "Penugasan",
-            "description": "API Penugasan. Status: pending, proses, revisi, terlambat, selesai, ditolak. Deadline = tanggal + jam WIT (YYYY-MM-DD, YYYY-MM-DD HH:MM, atau YYYY-MM-DD HH:MM:SS; tanpa jam = 23:59:59). Saat diajukan Selesai, ketepatan_waktu dihitung sampai detik (tepat_waktu/terlambat, sekali terlambat tetap terlambat). Bobot dan prioritas tidak dipakai lagi; prioritas/bobot_persen yang dikirim diabaikan."
+            "description": "API Penugasan. Status: pending, proses, revisi, terlambat, selesai, ditolak (penolakan oleh pegawai), tidak_diterima (hasil verifikasi Ditolak). Tugas selesai yang sudah diverifikasi Diterima memiliki verifikasi_diterima_at dan terkunci. Deadline = tanggal + jam WIT (YYYY-MM-DD, YYYY-MM-DD HH:MM, atau YYYY-MM-DD HH:MM:SS; tanpa jam = 23:59:59). Saat diajukan Selesai, ketepatan_waktu dihitung sampai detik (tepat_waktu/terlambat, sekali terlambat tetap terlambat). Bobot dan prioritas tidak dipakai lagi; prioritas/bobot_persen yang dikirim diabaikan."
         },
         {
             "name": "Files",

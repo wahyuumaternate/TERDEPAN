@@ -9,7 +9,11 @@ use Modules\Penugasan\Models\Penugasan;
 use NotificationChannels\WebPush\WebPushChannel;
 use NotificationChannels\WebPush\WebPushMessage;
 
-class PenugasanDinilaiNotification extends Notification implements ShouldQueue
+/**
+ * Hasil verifikasi Diterima atau Tidak Diterima (PRD E4). Revisi memakai PenugasanRevisiNotification.
+ * Pengganti PenugasanDinilaiNotification (alur nilai lama).
+ */
+class PenugasanDiverifikasiNotification extends Notification implements ShouldQueue
 {
     use Queueable;
 
@@ -25,10 +29,15 @@ class PenugasanDinilaiNotification extends Notification implements ShouldQueue
 
     public function toWebPush(object $notifiable, self $notification): WebPushMessage
     {
+        $diterima = $this->penugasan->status !== Penugasan::STATUS_TIDAK_DITERIMA;
+        $kualitas = $this->penugasan->kualitas?->label();
+
         return (new WebPushMessage)
-            ->title('Tugas Sudah Dinilai')
+            ->title($diterima ? 'Tugas Diterima' : 'Tugas Tidak Diterima')
             ->icon('/assets/img/logo.webp')
-            ->body("Tugas \"{$this->penugasan->nama_tugas}\" sudah dinilai dengan nilai akhir {$this->penugasan->nilai_akhir}.")
+            ->body($diterima
+                ? "Tugas \"{$this->penugasan->nama_tugas}\" diterima".($kualitas ? " dengan kualitas {$kualitas}." : '.')
+                : "Tugas \"{$this->penugasan->nama_tugas}\" tidak diterima. Lihat catatan atasan.")
             ->data(['url' => route('penugasan.show', $this->penugasan->id)]);
     }
 }

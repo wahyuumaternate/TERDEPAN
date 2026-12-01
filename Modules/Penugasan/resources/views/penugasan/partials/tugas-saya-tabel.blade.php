@@ -8,24 +8,18 @@
     ];
 
     /**
-     * Warna badge status semantik — dok. 08 §5.3. "Selesai" punya dua varian
-     * tergantung apakah realisasi_persen sudah diisi atasan (sudah dinilai) atau belum.
+     * Warna badge status semantik. "Selesai" dibedakan menunggu verifikasi atau sudah
+     * Diterima (PRD E4); "tidak_diterima" adalah hasil verifikasi Ditolak.
      */
-    $warnaStatus = function (string $status, ?string $realisasi) {
-        return match ($status) {
-            'pending' => 'bg-secondary',
-            'proses' => 'bg-primary',
-            'revisi' => 'bg-warning text-dark',
-            'terlambat' => 'bg-danger',
-            'selesai' => $realisasi === null ? 'bg-info text-dark' : 'bg-success',
-            'ditolak' => 'bg-dark',
-            default => 'bg-secondary',
-        };
+    $warnaStatus = fn ($tugas) => match ($tugas->status) {
+        'pending' => 'bg-secondary',
+        'proses' => 'bg-primary',
+        'revisi' => 'bg-warning text-dark',
+        'terlambat' => 'bg-danger',
+        'selesai' => $tugas->sudahDiterima() ? 'bg-success' : 'bg-info text-dark',
+        'ditolak', 'tidak_diterima' => 'bg-dark',
+        default => 'bg-secondary',
     };
-
-    $labelStatus = fn (string $status, ?string $realisasi) => $status === 'selesai' && $realisasi === null
-        ? 'Menunggu Nilai'
-        : ucfirst($status);
 
     $statBoxes = [
         'pending' => ['Pending', 'text-secondary'],
@@ -35,6 +29,13 @@
         'selesai' => ['Selesai', 'text-success'],
     ];
 @endphp
+
+@if ($tab === 'diberikan' && ($stats['menunggu_verifikasi'] ?? 0) > 0)
+    <div class="alert alert-info py-2 small mb-3">
+        <i class="bi bi-clipboard-check me-1"></i><strong>{{ $stats['menunggu_verifikasi'] }}</strong> tugas selesai menunggu verifikasi Anda.
+        <a href="{{ route('penugasan.tugas-saya', ['tab' => 'diberikan', 'status' => 'selesai']) }}" class="alert-link">Tampilkan</a>
+    </div>
+@endif
 
 <!-- Statistik Ringkas -->
 <div class="row row-cols-2 row-cols-md-3 row-cols-lg-6 g-2 mb-3">
@@ -71,12 +72,14 @@
             @forelse ($penugasan as $tugas)
                 @php
                     $antrianPersetujuan = $tab === 'diberikan' && $tugas->is_mandiri && $tugas->status === 'pending';
+                    $perluVerifikasi = $tab === 'diberikan' && $tugas->menungguVerifikasi()
+                        && ($tugas->mode_grup !== 'kolektif' || $tugas->is_koordinator);
                     // Tugas yang sudah Selesai selalu 100% progress (aturan E6) — pengaman tampilan untuk
                     // data lama, akar masalahnya sudah diperbaiki di PenugasanActionService::submit().
                     // Cast ke float supaya nol di belakang koma dari kolom decimal (mis. "70.00") tidak ikut tampil.
                     $progressTampil = $tugas->status === 'selesai' ? 100 : (float) $tugas->progress_persen;
                 @endphp
-                <tr class="{{ $antrianPersetujuan ? 'table-warning' : '' }}">
+                <tr class="{{ $antrianPersetujuan || $perluVerifikasi ? 'table-warning' : '' }}">
                     <td>
                         <div class="fw-semibold">{{ Str::limit($tugas->nama_tugas, 60) }}</div>
                         <div class="d-flex flex-wrap gap-1 mt-1">
@@ -93,6 +96,9 @@
                             @endif
                             @if ($antrianPersetujuan)
                                 <span class="badge bg-warning text-dark"><i class="bi bi-exclamation-circle me-1"></i>Menunggu Keputusan Anda</span>
+                            @endif
+                            @if ($perluVerifikasi)
+                                <span class="badge bg-info text-dark"><i class="bi bi-clipboard-check me-1"></i>Menunggu verifikasi</span>
                             @endif
                         </div>
                     </td>
@@ -117,8 +123,8 @@
                         @endif
                     </td>
                     <td class="text-center">
-                        <span class="badge {{ $warnaStatus($tugas->status, $tugas->realisasi_persen) }}">
-                            {{ $labelStatus($tugas->status, $tugas->realisasi_persen) }}
+                        <span class="badge {{ $warnaStatus($tugas) }}">
+                            {{ $tugas->statusLabel() }}
                         </span>
                     </td>
                     <td class="text-center" style="min-width: 100px;">

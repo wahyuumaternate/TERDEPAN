@@ -108,13 +108,13 @@ class NotifikasiService
         }
 
         $baruDinilai = Penugasan::where('pegawai_id', $user->id)
-            ->whereNotNull('realisasi_persen')
-            ->where('validated_at', '>=', now()->subDays(7))
+            ->whereNotNull('verifikasi_diterima_at')
+            ->where('verifikasi_diterima_at', '>=', now()->subDays(7))
             ->count();
         if ($baruDinilai > 0) {
             $notifikasi[] = $this->item(
                 'success', 'bi-star',
-                "{$baruDinilai} tugas Anda baru saja dinilai atasan",
+                "{$baruDinilai} tugas Anda baru saja diterima atasan",
                 route('penugasan.tugas-saya', ['status' => Penugasan::STATUS_SELESAI])
             );
         }
@@ -153,13 +153,12 @@ class NotifikasiService
         }
 
         $menungguDinilai = Penugasan::where('pemberi_tugas_id', $user->id)
-            ->where('status', Penugasan::STATUS_SELESAI)
-            ->whereNull('realisasi_persen')
+            ->antreVerifikasi()
             ->count();
         if ($menungguDinilai > 0) {
             $notifikasi[] = $this->item(
                 'info', 'bi-clipboard-check',
-                "{$menungguDinilai} tugas yang Anda berikan selesai & menunggu dinilai",
+                "{$menungguDinilai} tugas yang Anda berikan selesai & menunggu verifikasi",
                 route('penugasan.tugas-saya', ['tab' => 'diberikan', 'status' => Penugasan::STATUS_SELESAI])
             );
         }

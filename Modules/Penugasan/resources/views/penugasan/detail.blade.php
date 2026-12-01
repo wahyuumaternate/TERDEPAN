@@ -16,8 +16,8 @@
         'proses' => 'bg-primary',
         'revisi' => 'bg-warning text-dark',
         'terlambat' => 'bg-danger',
-        'selesai' => $penugasan->realisasi_persen === null ? 'bg-info text-dark' : 'bg-success',
-        'ditolak' => 'bg-dark',
+        'selesai' => $penugasan->sudahDiterima() ? 'bg-success' : 'bg-info text-dark',
+        'ditolak', 'tidak_diterima' => 'bg-dark',
         default => 'bg-secondary',
     };
     $warnaBorder = match ($penugasan->status) {
@@ -25,13 +25,11 @@
         'proses' => 'border-primary',
         'revisi' => 'border-warning',
         'terlambat' => 'border-danger',
-        'selesai' => $penugasan->realisasi_persen === null ? 'border-info' : 'border-success',
-        'ditolak' => 'border-dark',
+        'selesai' => $penugasan->sudahDiterima() ? 'border-success' : 'border-info',
+        'ditolak', 'tidak_diterima' => 'border-dark',
         default => 'border-secondary',
     };
-    $labelStatus = $penugasan->status === 'selesai' && $penugasan->realisasi_persen === null
-        ? 'Menunggu Nilai'
-        : ucfirst($penugasan->status);
+    $labelStatus = $penugasan->statusLabel();
 
     // Tugas yang sudah Selesai selalu 100% progress (aturan E6) — pengaman tampilan untuk
     // data lama, akar masalahnya sudah diperbaiki di PenugasanActionService::submit().
@@ -55,6 +53,10 @@
         'waktu' => $r->tanggal_revisi,
         'tipe' => 'revisi',
         'item' => $r,
+    ]))->merge(collect($penugasan->verifikasi)->map(fn ($v) => [
+        'waktu' => $v->created_at,
+        'tipe' => 'verifikasi',
+        'item' => $v,
     ]))->sortByDesc('waktu');
 @endphp
 
@@ -187,15 +189,10 @@
                                         <i class="bi bi-hourglass-split me-1"></i>Putuskan Perpanjangan
                                     </button>
                                 @endif
-                                @if ($izin['revisi'])
-                                    <button class="btn btn-outline-warning btn-sm" data-bs-toggle="modal" data-bs-target="#revisiModal">
-                                        <i class="bi bi-arrow-repeat me-1"></i>Berikan Revisi
-                                    </button>
-                                @endif
-                                @if ($izin['nilai'])
-                                    <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#nilaiModal">
-                                        <i class="bi bi-star me-1"></i>Beri Penilaian
-                                    </button>
+                                @if ($izin['verifikasi'])
+                                    <a href="#panelVerifikasi" class="btn btn-primary btn-sm">
+                                        <i class="bi bi-clipboard-check me-1"></i>Verifikasi Tugas
+                                    </a>
                                 @endif
                                 @if ($penugasan->is_mandiri && $penugasan->status === 'ditolak' && $izin['update'])
                                     <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#ubahAjukanUlangModal">
@@ -305,44 +302,7 @@
                     @include('penugasan::penugasan.partials.detail-kaitan-kinerja')
                     @include('penugasan::penugasan.partials.detail-lampiran')
 
-                    <!-- Penilaian -->
-                    @if ($penugasan->status === 'selesai')
-                        <div class="card shadow-sm border-0 mb-3">
-                            <div class="card-header bg-white">
-                                <h6 class="card-title my-0 pt-2 pb-0"><i class="bi bi-star me-2 text-primary"></i>Penilaian</h6>
-                            </div>
-                            <div class="card-body pt-2">
-                                @if ($penugasan->realisasi_persen === null)
-                                    <p class="text-muted mb-0"><i class="bi bi-hourglass-split me-1"></i>Belum dinilai oleh pemberi tugas.</p>
-                                @else
-                                    <div class="row g-3">
-                                        <div class="col-6 col-md-3">
-                                            <small class="text-muted d-block">Realisasi</small>
-                                            <div class="fw-semibold">{{ (float) $penugasan->realisasi_persen }}%</div>
-                                        </div>
-                                        <div class="col-6 col-md-3">
-                                            <small class="text-muted d-block">Nilai Awal</small>
-                                            <div class="fw-semibold">{{ $penugasan->nilai_awal }}</div>
-                                        </div>
-                                        <div class="col-6 col-md-3">
-                                            <small class="text-muted d-block">Potongan Terlambat</small>
-                                            <div class="fw-semibold">{{ (float) $penugasan->persentase_terlambat }}%</div>
-                                        </div>
-                                        <div class="col-6 col-md-3">
-                                            <small class="text-muted d-block">Nilai Akhir</small>
-                                            <div class="fw-bold text-success fs-5">{{ $penugasan->nilai_akhir }}</div>
-                                        </div>
-                                    </div>
-                                    @if ($penugasan->catatan_validasi)
-                                        <div class="alert alert-success mt-3 mb-0">
-                                            <small class="text-muted d-block mb-1">Catatan ({{ $penugasan->validator->nama ?? '-' }})</small>
-                                            {{ $penugasan->catatan_validasi }}
-                                        </div>
-                                    @endif
-                                @endif
-                            </div>
-                        </div>
-                    @endif
+                    @include('penugasan::penugasan.partials.detail-verifikasi')
                 </div>
 
                 <!-- ===================== KOLOM KANAN: Progress, Evidence, Anggota Grup ===================== -->
@@ -356,8 +316,17 @@
                         <div class="card-body pt-2">
                             @forelse ($timeline as $entri)
                                 <div class="timeline-item">
-                                    <div class="timeline-marker {{ $entri['tipe'] === 'progress' ? 'bg-primary' : 'bg-warning' }}">
-                                        <i class="bi {{ $entri['tipe'] === 'progress' ? 'bi-graph-up' : 'bi-arrow-repeat' }}"></i>
+                                    @php
+                                        $hasilVerifikasi = $entri['tipe'] === 'verifikasi' ? $entri['item']->hasil->value : null;
+                                        [$warnaMarker, $ikonMarker] = match (true) {
+                                            $entri['tipe'] === 'progress' => ['bg-primary', 'bi-graph-up'],
+                                            $hasilVerifikasi === 'diterima' => ['bg-success', 'bi-check2-circle'],
+                                            $hasilVerifikasi === 'ditolak' => ['bg-dark', 'bi-x-circle'],
+                                            default => ['bg-warning', 'bi-arrow-repeat'],
+                                        };
+                                    @endphp
+                                    <div class="timeline-marker {{ $warnaMarker }}">
+                                        <i class="bi {{ $ikonMarker }}"></i>
                                     </div>
                                     <div class="timeline-content">
                                         @if ($entri['tipe'] === 'progress')
@@ -369,6 +338,23 @@
                                                 <small class="text-danger d-block">Kendala: {{ $entri['item']->kendala }}</small>
                                             @endif
                                             <small class="text-muted">{{ $entri['item']->tanggal->format('d M Y') }}</small>
+                                        @elseif ($entri['tipe'] === 'verifikasi')
+                                            <div class="d-flex justify-content-between align-items-start gap-2">
+                                                <strong>Verifikasi: {{ $entri['item']->hasil->label() }}</strong>
+                                                <small class="text-muted flex-shrink-0">{{ $entri['item']->created_at->format('d M Y H.i') }}</small>
+                                            </div>
+                                            @if ($entri['item']->kualitas)
+                                                <small class="d-block">Kualitas: {{ $entri['item']->kualitas->label() }}</small>
+                                            @endif
+                                            @if ($entri['item']->catatan)
+                                                <p class="mb-1 small">{{ $entri['item']->catatan }}</p>
+                                            @endif
+                                            <small class="text-muted">
+                                                Oleh: {{ $entri['item']->verifikator->nama ?? '-' }}
+                                                @if ($entri['item']->deadline_revisi)
+                                                    • Deadline revisi: {{ \Modules\Penugasan\Models\Penugasan::formatDeadline($entri['item']->deadline_revisi) }}
+                                                @endif
+                                            </small>
                                         @else
                                             <div class="d-flex justify-content-between align-items-start gap-2">
                                                 <strong>Revisi ke-{{ $entri['item']->revisi_ke }}</strong>
@@ -383,7 +369,7 @@
                                     </div>
                                 </div>
                             @empty
-                                <p class="text-muted mb-0 small">Belum ada catatan progress atau revisi.</p>
+                                <p class="text-muted mb-0 small">Belum ada catatan progress, revisi, atau verifikasi.</p>
                             @endforelse
                         </div>
                     </div>
@@ -613,82 +599,6 @@
                     <div class="modal-footer">
                         <button type="button" class="btn btn-outline-danger" onclick="putuskanPerpanjangan(false)">Tolak</button>
                         <button type="button" class="btn btn-success" onclick="putuskanPerpanjangan(true)">Setujui</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    @endif
-
-    @if ($izin['revisi'])
-        <!-- Modal Berikan Revisi -->
-        <div class="modal fade" id="revisiModal" tabindex="-1" aria-labelledby="revisiModalLabel">
-            <div class="modal-dialog">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title" id="revisiModalLabel"><i class="bi bi-arrow-repeat me-2"></i>Berikan Revisi</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
-                    </div>
-                    <div class="modal-body">
-                        <div class="mb-3">
-                            <label class="form-label">Catatan Revisi <span class="text-danger">*</span></label>
-                            <textarea class="form-control" id="catatanRevisi" rows="3" required></textarea>
-                        </div>
-                        <div class="row g-2 mb-3">
-                            <div class="col-7">
-                                <label class="form-label">Deadline Baru <span class="text-danger">*</span></label>
-                                <input type="date" class="form-control" id="deadlineBaruRevisi" required>
-                            </div>
-                            <div class="col-5">
-                                <label class="form-label">Jam <span class="text-muted small">(opsional)</span></label>
-                                <input type="time" class="form-control" id="jamBaruRevisi">
-                            </div>
-                            <small class="text-muted">Tanpa jam berarti 23.59 WIT. Bila revisi diajukan melewati deadline ini, tugas tercatat Terlambat.</small>
-                        </div>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
-                        <button type="button" class="btn btn-warning" onclick="simpanRevisi()">Kirim Revisi</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    @endif
-
-    @if ($izin['nilai'])
-        <!-- Modal Beri Penilaian -->
-        <div class="modal fade" id="nilaiModal" tabindex="-1" aria-labelledby="nilaiModalLabel">
-            <div class="modal-dialog">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title" id="nilaiModalLabel"><i class="bi bi-star me-2"></i>Beri Penilaian</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
-                    </div>
-                    <div class="modal-body">
-                        @if ($penugasan->bobot_persen === null)
-                            <div class="mb-3">
-                                <label class="form-label">Bobot (%) <span class="text-danger">*</span></label>
-                                <input type="number" class="form-control" id="nilaiBobot" min="0" max="100" step="0.01" required>
-                                <small class="text-muted">Bobot belum pernah diisi — wajib diisi sekarang.</small>
-                            </div>
-                        @else
-                            <p class="small text-muted">Bobot tugas (data lama): <strong>{{ (float) $penugasan->bobot_persen }}%</strong></p>
-                        @endif
-                        <div class="mb-3">
-                            <label class="form-label">Realisasi (%) <span class="text-danger">*</span></label>
-                            <input type="number" class="form-control" id="nilaiRealisasi" min="0" max="100" step="0.01" required>
-                        </div>
-                        <div class="alert alert-info d-none" id="previewNilaiAlert">
-                            Potongan terlambat: <strong id="previewTerlambat">-</strong>% —
-                            Nilai Akhir: <strong id="previewNilaiAkhir">-</strong>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Catatan Validasi</label>
-                            <textarea class="form-control" id="catatanValidasi" rows="2"></textarea>
-                        </div>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
-                        <button type="button" class="btn btn-primary" onclick="simpanNilai()">Simpan Penilaian</button>
                     </div>
                 </div>
             </div>
@@ -954,7 +864,7 @@
                     this.value = value;
                 });
             }
-            ['progressPersen', 'bobotInput', 'nilaiBobot', 'nilaiRealisasi'].forEach(id => {
+            ['progressPersen'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) {
                     bersihkanInputAngka(el);
@@ -1110,75 +1020,6 @@
                 }
             @endif
 
-            @if ($izin['revisi'])
-                function simpanRevisi() {
-                    const payload = {
-                        catatan_revisi: document.getElementById('catatanRevisi').value,
-                        deadline_baru: document.getElementById('deadlineBaruRevisi').value,
-                        jam_baru: document.getElementById('jamBaruRevisi').value,
-                    };
-                    postJson(`{{ url('/penugasan') }}/${penugasanId}/revisi`, payload)
-                        .then(data => data.success ? reloadWithMessage(data.message) : showError(data.message));
-                }
-            @endif
-
-            @if ($izin['nilai'])
-                function hitungPreviewNilai() {
-                    const bobot = document.getElementById('nilaiBobot')?.value ?? '{{ $penugasan->bobot_persen }}';
-                    const realisasi = document.getElementById('nilaiRealisasi').value;
-                    if (!bobot || realisasi === '') {
-                        document.getElementById('previewNilaiAlert').classList.add('d-none');
-                        return;
-                    }
-
-                    fetch("{{ route('penugasan.tim.preview-penilaian') }}", {
-                            method: 'POST',
-                            headers: {
-                                'X-CSRF-TOKEN': csrfToken,
-                                'Content-Type': 'application/json',
-                                'Accept': 'application/json'
-                            },
-                            body: JSON.stringify({
-                                penugasan_id: penugasanId,
-                                bobot_persen: bobot,
-                                realisasi_persen: realisasi
-                            })
-                        })
-                        .then(r => r.json())
-                        .then(data => {
-                            if (data.success) {
-                                document.getElementById('previewTerlambat').textContent = Number(data.data.persentase_terlambat);
-                                document.getElementById('previewNilaiAkhir').textContent = Number(data.data.nilai_akhir);
-                                document.getElementById('previewNilaiAlert').classList.remove('d-none');
-                            }
-                        });
-                }
-                document.getElementById('nilaiRealisasi')?.addEventListener('input', function() {
-                    if (this.value !== '' && Number(this.value) > 100) {
-                        this.value = 100;
-                    }
-                    hitungPreviewNilai();
-                });
-                document.getElementById('nilaiBobot')?.addEventListener('input', hitungPreviewNilai);
-
-                function simpanNilai() {
-                    const realisasiInput = document.getElementById('nilaiRealisasi');
-                    if (realisasiInput.value !== '' && Number(realisasiInput.value) > 100) {
-                        realisasiInput.value = 100;
-                    }
-                    const payload = {
-                        realisasi_persen: realisasiInput.value,
-                        catatan_validasi: document.getElementById('catatanValidasi').value,
-                    };
-                    const bobotInput = document.getElementById('nilaiBobot');
-                    if (bobotInput) {
-                        payload.bobot_persen = bobotInput.value;
-                    }
-                    postJson(`{{ url('/penugasan') }}/${penugasanId}/nilai`, payload)
-                        .then(data => data.success ? reloadWithMessage(data.message) : showError(data.message));
-                }
-            @endif
-
             @if ($izin['rejectMandiri'])
                 function rejectMandiri() {
                     Swal.fire({
@@ -1306,7 +1147,7 @@
                     progressPersen: @json((float) $penugasan->progress_persen),
                     attachedFilesCount: {{ $penugasan->buktiDukung->count() }},
                     progressCount: {{ $penugasan->progress->count() }},
-                    historyRevisiCount: {{ $penugasan->historyRevisi->count() }},
+                    historyRevisiCount: {{ $penugasan->historyRevisi->count() + $penugasan->verifikasi->count() }},
                     perpanjanganWaktuCount: {{ $penugasan->perpanjanganWaktu->count() }},
                 };
                 const metaUrl = `{{ url('/penugasan') }}/${penugasanId}/meta`;

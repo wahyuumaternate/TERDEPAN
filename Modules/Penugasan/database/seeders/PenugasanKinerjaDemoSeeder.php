@@ -8,7 +8,9 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Penugasan\Database\Seeders\Concerns\MembuatPegawaiSeed;
+use Modules\Penugasan\Enums\HasilVerifikasi;
 use Modules\Penugasan\Enums\KetepatanWaktu;
+use Modules\Penugasan\Enums\RatingEkspektasi;
 use Modules\Penugasan\Models\Penugasan;
 use Modules\Penugasan\Models\PenugasanEviden;
 use Modules\Penugasan\Models\PenugasanLampiran;
@@ -16,6 +18,7 @@ use Modules\Penugasan\Models\PerpanjanganWaktu;
 use Modules\Penugasan\Models\RencanaAksi;
 use Modules\Penugasan\Models\Rhk;
 use Modules\Penugasan\Models\Skp;
+use Modules\Penugasan\Models\Verifikasi;
 
 /**
  * Data contoh penugasan model baru (PRD E2) untuk dicoba di lokal: deadline berjam, kaitan
@@ -32,6 +35,7 @@ use Modules\Penugasan\Models\Skp;
  * - Pelaksana Ekonomi 2: tugas tambahan dengan pengajuan perpanjangan menunggu keputusan.
  * - E3: tugas Selesai dan tugas berjalan Jafung punya bukti dukung link; tugas Selesai
  *   bertarget punya capaian kuantitas.
+ * - E4: tugas Selesai tepat waktu sudah Diterima; tugas Selesai terlambat menunggu verifikasi Kabid.
  *
  * Idempotent: dilewati bila tugas contoh sudah ada. Khusus non-production.
  * Jalankan: php artisan db:seed --class="Modules\Penugasan\Database\Seeders\PenugasanKinerjaDemoSeeder"
@@ -60,7 +64,8 @@ class PenugasanKinerjaDemoSeeder extends Seeder
 
         if (Penugasan::withTrashed()->where('nama_tugas', 'like', self::PENANDA.'%')->exists()) {
             $jumlah = $this->lengkapiBuktiDukung();
-            $this->command?->info("PenugasanKinerjaDemoSeeder: penugasan contoh sudah ada, dilewati ({$jumlah} tugas dilengkapi bukti dukung).");
+            $diverifikasi = $this->lengkapiVerifikasi();
+            $this->command?->info("PenugasanKinerjaDemoSeeder: penugasan contoh sudah ada, dilewati ({$jumlah} tugas dilengkapi bukti dukung, {$diverifikasi} diverifikasi).");
 
             return;
         }
@@ -77,11 +82,12 @@ class PenugasanKinerjaDemoSeeder extends Seeder
                 $pegawai['pelaksana_ekonomi_2'],
             );
             $this->lengkapiBuktiDukung();
+            $this->lengkapiVerifikasi();
         });
 
         $this->command?->info('PenugasanKinerjaDemoSeeder: penugasan contoh dibuat. Login (password: "password"):');
         $this->command?->table(['Akun', 'Yang bisa dicoba'], [
-            ['kabid.ekonomi.seed.penugasan@test.local', 'Tugas Saya > Diberikan: setujui tugas mandiri, putuskan perpanjangan, lihat ketepatan waktu & lampiran'],
+            ['kabid.ekonomi.seed.penugasan@test.local', 'Tugas Saya > Diberikan: verifikasi tugas Selesai (Diterima/Revisi/Ditolak), setujui tugas mandiri, putuskan perpanjangan'],
             ['jafung.ekonomi.seed.penugasan@test.local', 'Tugas berjalan berjam + lampiran, tugas Terlambat, koordinator grup kolektif'],
             ['pelaksana.ekonomi1.seed.penugasan@test.local', 'Terima tugas pokok dengan memilih rencana aksi; filter RHK & bulan; tugas Selesai tepat waktu/terlambat'],
             ['pelaksana.ekonomi2.seed.penugasan@test.local', 'Tugas dengan pengajuan perpanjangan menunggu; tambah bukti dukung link/berkas'],
@@ -269,6 +275,42 @@ class PenugasanKinerjaDemoSeeder extends Seeder
             if ($penugasan->status === Penugasan::STATUS_SELESAI && str_contains($penugasan->nama_tugas, 'harga bahan pokok')) {
                 $penugasan->update(['target_value' => 4, 'satuan' => 'pasar', 'capaian_kuantitas' => 4]);
             }
+        }
+
+        return $tugas->count();
+    }
+
+    /**
+     * PRD E4: tugas Selesai tepat waktu diberi verifikasi Diterima (Sesuai Ekspektasi);
+     * tugas Selesai terlambat dibiarkan menunggu verifikasi Kabid. Idempotent.
+     */
+    private function lengkapiVerifikasi(): int
+    {
+        $tugas = Penugasan::query()
+            ->where('nama_tugas', 'like', self::PENANDA.'%harga bahan pokok%')
+            ->where('status', Penugasan::STATUS_SELESAI)
+            ->whereNull('verifikasi_diterima_at')
+            ->whereDoesntHave('verifikasi')
+            ->get();
+
+        foreach ($tugas as $penugasan) {
+            $waktu = $penugasan->tanggal_diselesaikan?->copy()->addHours(3) ?? now();
+
+            Verifikasi::create([
+                'penugasan_id' => $penugasan->id,
+                'verifikator_id' => $penugasan->pemberi_tugas_id,
+                'hasil' => HasilVerifikasi::Diterima,
+                'kualitas' => RatingEkspektasi::Sesuai,
+                'kuantitas_tercapai' => true,
+                'ketepatan_waktu' => $penugasan->ketepatan_waktu,
+                'capaian_kuantitas' => $penugasan->capaian_kuantitas,
+            ])->forceFill(['created_at' => $waktu, 'updated_at' => $waktu])->save();
+
+            $penugasan->update([
+                'kualitas' => RatingEkspektasi::Sesuai,
+                'kuantitas_tercapai' => true,
+                'verifikasi_diterima_at' => $waktu,
+            ]);
         }
 
         return $tugas->count();

@@ -15,12 +15,12 @@ use Modules\Penugasan\Http\Requests\Penugasan\AjukanPerpanjanganRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\ApproveMandiriRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\KaitkanRencanaAksiRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\PutuskanPerpanjanganRequest;
-use Modules\Penugasan\Http\Requests\Penugasan\RevisiPenugasanRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\StoreLampiranRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\StorePenugasanGrupRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\StorePenugasanRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\TerimaPenugasanRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\UpdatePenugasanRequest;
+use Modules\Penugasan\Http\Requests\Verifikasi\VerifikasiPenugasanRequest;
 use Modules\Penugasan\Models\Penugasan;
 use Modules\Penugasan\Models\PenugasanEviden;
 use Modules\Penugasan\Services\AtasanMandiriEligibility;
@@ -32,7 +32,7 @@ use Modules\Penugasan\Services\PeriodeKinerja;
 /**
  * @OA\Tag(
  *     name="Penugasan",
- *     description="API Penugasan. Status: pending, proses, revisi, terlambat, selesai, ditolak. Deadline = tanggal + jam WIT (YYYY-MM-DD, YYYY-MM-DD HH:MM, atau YYYY-MM-DD HH:MM:SS; tanpa jam = 23:59:59). Saat diajukan Selesai, ketepatan_waktu dihitung sampai detik (tepat_waktu/terlambat, sekali terlambat tetap terlambat). Bobot dan prioritas tidak dipakai lagi; prioritas/bobot_persen yang dikirim diabaikan."
+ *     description="API Penugasan. Status: pending, proses, revisi, terlambat, selesai, ditolak (penolakan oleh pegawai), tidak_diterima (hasil verifikasi Ditolak). Tugas selesai yang sudah diverifikasi Diterima memiliki verifikasi_diterima_at dan terkunci. Deadline = tanggal + jam WIT (YYYY-MM-DD, YYYY-MM-DD HH:MM, atau YYYY-MM-DD HH:MM:SS; tanpa jam = 23:59:59). Saat diajukan Selesai, ketepatan_waktu dihitung sampai detik (tepat_waktu/terlambat, sekali terlambat tetap terlambat). Bobot dan prioritas tidak dipakai lagi; prioritas/bobot_persen yang dikirim diabaikan."
  * )
  *
  * @OA\Get(
@@ -212,10 +212,10 @@ use Modules\Penugasan\Services\PeriodeKinerja;
  * )
  *
  * @OA\Post(
- *     path="/penugasan/{id}/nilai",
+ *     path="/penugasan/{id}/verifikasi",
  *     security={{"bearerAuth":{}}},
  *     tags={"Penugasan"},
- *     summary="Atasan mengisi realisasi (selesai, belum dinilai). Menghitung nilai_awal, persentase_terlambat, nilai_akhir",
+ *     summary="Pemberi tugas memverifikasi tugas Selesai: diterima (kualitas bawaan sesuai_ekspektasi, tugas terkunci), revisi (wajib catatan + deadline_revisi), ditolak (status tidak_diterima, final). Kolektif: verifikasi tugas koordinator berlaku untuk semua anggota",
  *
  *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string")),
  *
@@ -223,36 +223,30 @@ use Modules\Penugasan\Services\PeriodeKinerja;
  *         required=true,
  *
  *         @OA\JsonContent(
- *             required={"realisasi_persen"},
+ *             required={"hasil"},
  *
- *             @OA\Property(property="realisasi_persen", type="number", example=90),
- *             @OA\Property(property="bobot_persen", type="number", example=80, description="Wajib jika belum pernah diisi sebelumnya"),
- *             @OA\Property(property="catatan_validasi", type="string")
+ *             @OA\Property(property="hasil", type="string", enum={"diterima","revisi","ditolak"}),
+ *             @OA\Property(property="kualitas", type="string", enum={"di_bawah_ekspektasi","sesuai_ekspektasi","di_atas_ekspektasi"}, description="Untuk diterima; kosong = sesuai_ekspektasi"),
+ *             @OA\Property(property="catatan", type="string", description="Wajib untuk revisi, ditolak, atau kualitas selain sesuai_ekspektasi"),
+ *             @OA\Property(property="deadline_revisi", type="string", example="2026-08-20 10:00", description="Wajib untuk revisi; tanpa jam = 23:59:59 WIT")
  *         )
  *     ),
  *
  *     @OA\Response(response=200, description="OK"),
- *     @OA\Response(response=403, description="Tidak memiliki izin"),
- *     @OA\Response(response=422, description="Validasi gagal, status tidak sesuai, atau sudah dinilai")
+ *     @OA\Response(response=403, description="Bukan pemberi tugas, tugas belum Selesai/sudah diterima, atau anggota kolektif non-koordinator"),
+ *     @OA\Response(response=422, description="Validasi gagal")
  * )
  *
- * @OA\Post(
- *     path="/penugasan/{id}/revisi",
+ * @OA\Get(
+ *     path="/penugasan/{id}/verifikasi",
  *     security={{"bearerAuth":{}}},
  *     tags={"Penugasan"},
- *     summary="Atasan memberi revisi pasca-Selesai, hanya sebelum dinilai (selesai -> revisi, deadline_terbaru diperbarui)",
+ *     summary="Riwayat verifikasi tugas (terbaru dulu): hasil, kualitas, kuantitas, ketepatan waktu, catatan, verifikator",
  *
  *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string")),
  *
- *     @OA\RequestBody(
- *         required=true,
- *
- *         @OA\JsonContent(required={"catatan_revisi","deadline_baru"}, @OA\Property(property="catatan_revisi", type="string"), @OA\Property(property="deadline_baru", type="string", example="2026-08-20 10:00", description="Tanpa jam = 23:59:59 WIT"))
- *     ),
- *
  *     @OA\Response(response=200, description="OK"),
- *     @OA\Response(response=403, description="Tidak memiliki izin"),
- *     @OA\Response(response=422, description="Status tidak sesuai atau sudah dinilai")
+ *     @OA\Response(response=403, description="Tidak memiliki akses")
  * )
  *
  * @OA\Post(
@@ -727,45 +721,40 @@ class PenugasanController extends Controller
     }
 
     /**
-     * Atasan mengisi realisasi tugas berstatus Selesai yang belum pernah dinilai.
+     * PRD E4: verifikasi tugas Selesai — Diterima, Revisi, atau Ditolak.
      */
-    public function nilai(Request $request, string $id)
+    public function verifikasi(VerifikasiPenugasanRequest $request, string $id)
     {
         try {
-            $penugasan = Penugasan::findOrFail($id);
-            $validated = $request->validate(PenugasanActionService::aturanNilai());
+            $verifikasi = $this->actionService->verifikasi(Penugasan::findOrFail($id), $request->validated(), $request->user());
 
-            $penugasan = $this->actionService->nilai($penugasan, $validated, $request->user());
-
-            return response()->json(['status' => true, 'message' => 'Penilaian berhasil disimpan', 'data' => $penugasan]);
+            return response()->json(['status' => true, 'message' => 'Verifikasi tersimpan', 'data' => $verifikasi->load('penugasan')]);
         } catch (ModelNotFoundException $e) {
             return response()->json(['status' => false, 'message' => 'Penugasan tidak ditemukan', 'data' => null], 404);
         } catch (AuthorizationException $e) {
-            return response()->json(['status' => false, 'message' => 'Tidak memiliki izin untuk melakukan aksi ini', 'data' => null], 403);
-        } catch (ValidationException $e) {
-            return response()->json(['status' => false, 'message' => 'Validasi gagal', 'data' => $e->errors()], 422);
+            return response()->json(['status' => false, 'message' => 'Tidak memiliki izin untuk memverifikasi tugas ini', 'data' => null], 403);
         }
     }
 
     /**
-     * Atasan memberi revisi pasca-Selesai, hanya sebelum dinilai (aturan E8).
+     * FR-4.8: riwayat verifikasi, terbaru lebih dulu.
      */
-    public function revisi(RevisiPenugasanRequest $request, string $id)
+    public function riwayatVerifikasi(Request $request, string $id)
     {
         try {
             $penugasan = Penugasan::findOrFail($id);
-            $validated = $request->validated();
-
-            $penugasan = $this->actionService->revisi($penugasan, $validated, $request->user());
-
-            return response()->json(['status' => true, 'message' => 'Revisi berhasil diberikan', 'data' => $penugasan]);
+            $this->authorize('view', $penugasan);
         } catch (ModelNotFoundException $e) {
             return response()->json(['status' => false, 'message' => 'Penugasan tidak ditemukan', 'data' => null], 404);
         } catch (AuthorizationException $e) {
-            return response()->json(['status' => false, 'message' => 'Tidak memiliki izin untuk melakukan aksi ini', 'data' => null], 403);
-        } catch (ValidationException $e) {
-            return response()->json(['status' => false, 'message' => 'Validasi gagal', 'data' => $e->errors()], 422);
+            return response()->json(['status' => false, 'message' => 'Tidak memiliki akses ke penugasan ini', 'data' => null], 403);
         }
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Riwayat verifikasi',
+            'data' => $penugasan->verifikasi()->with('verifikator:id,nama')->get(),
+        ]);
     }
 
     /**

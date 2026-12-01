@@ -4,6 +4,8 @@ namespace Modules\Penugasan\Database\Factories;
 
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Modules\Penugasan\Enums\KetepatanWaktu;
+use Modules\Penugasan\Enums\RatingEkspektasi;
 use Modules\Penugasan\Models\Penugasan;
 use Modules\Penugasan\Models\RencanaAksi;
 
@@ -135,8 +137,36 @@ class PenugasanFactory extends Factory
                 'hasil_validasi' => Penugasan::VALIDASI_DITERIMA,
                 'catatan_validasi' => 'Hasil pekerjaan sudah sesuai target.',
                 'validated_at' => now()->subDays(2),
+                'verifikasi_diterima_at' => now()->subDays(2),
             ];
         });
+    }
+
+    /**
+     * Selesai dan sudah Diterima pada verifikasi (PRD E4), terkunci.
+     */
+    public function diterima(RatingEkspektasi $kualitas = RatingEkspektasi::Sesuai): static
+    {
+        return $this->selesai()->state(fn (array $attributes) => [
+            'ketepatan_waktu' => KetepatanWaktu::TepatWaktu,
+            'menit_terlambat' => 0,
+            'hari_terlambat' => 0,
+            'kualitas' => $kualitas,
+            'kuantitas_tercapai' => true,
+            'verifikasi_diterima_at' => now(),
+        ]);
+    }
+
+    /**
+     * Hasil verifikasi Ditolak (PRD FR-4.6): final.
+     */
+    public function tidakDiterima(): static
+    {
+        return $this->selesai()->state(fn (array $attributes) => [
+            'status' => Penugasan::STATUS_TIDAK_DITERIMA,
+            'kualitas' => RatingEkspektasi::DiBawah,
+            'kuantitas_tercapai' => false,
+        ]);
     }
 
     /**

@@ -9,7 +9,6 @@ use Modules\Penugasan\Http\Controllers\Kinerja\RhkController;
 use Modules\Penugasan\Http\Controllers\Kinerja\SkpBawahanController;
 use Modules\Penugasan\Http\Controllers\Kinerja\SkpController;
 use Modules\Penugasan\Http\Controllers\PenugasanController;
-use Modules\Penugasan\Http\Controllers\TeamController;
 
 /*
 |--------------------------------------------------------------------------
@@ -45,7 +44,6 @@ Route::middleware(['auth', 'must_change_password'])->prefix('penugasan')->name('
     // TEAM (sisa endpoint yang masih dipakai halaman detail tugas + redirect kompatibilitas lama)
     // ============================================
     Route::prefix('tim')->name('tim.')->group(function () {
-        Route::post('/preview-penilaian', [TeamController::class, 'previewPenilaian'])->name('preview-penilaian');
 
         // Redirect kompatibilitas — halaman lama digabung ke tab "diberikan" (dok. 08 §4.1)
         Route::get('/berikan-tugas', fn () => redirect()->route('penugasan.tugas-saya', ['tab' => 'diberikan']))
@@ -84,8 +82,7 @@ Route::middleware(['auth', 'must_change_password'])->prefix('penugasan')->name('
     Route::post('/{id}/tolak', [PenugasanController::class, 'tolak'])->name('tolak');
     Route::post('/{id}/batalkan-penolakan', [PenugasanController::class, 'batalkanPenolakan'])->name('batalkan-penolakan');
     Route::post('/{id}/submit', [PenugasanController::class, 'submit'])->name('submit');
-    Route::post('/{id}/nilai', [PenugasanController::class, 'nilai'])->name('nilai');
-    Route::post('/{id}/revisi', [PenugasanController::class, 'revisi'])->name('revisi');
+    Route::post('/{id}/verifikasi', [PenugasanController::class, 'verifikasi'])->name('verifikasi');
     Route::post('/{id}/approve-mandiri', [PenugasanController::class, 'approveMandiri'])->name('approve-mandiri');
     Route::post('/{id}/reject-mandiri', [PenugasanController::class, 'rejectMandiri'])->name('reject-mandiri');
 
