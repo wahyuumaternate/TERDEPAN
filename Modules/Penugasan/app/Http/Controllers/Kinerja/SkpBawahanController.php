@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Modules\Penugasan\Http\Requests\Kinerja\PeriksaSkpRequest;
 use Modules\Penugasan\Models\Skp;
+use Modules\Penugasan\Models\UmpanBalikPerilaku;
 use Modules\Penugasan\Services\SkpService;
 
 /**
@@ -54,8 +55,17 @@ class SkpBawahanController extends Controller
             'sesuai' => $baris->where('tahap', 'sesuai')->count(),
         ];
 
+        // E5: status umpan balik perilaku bulan berjalan untuk tiap bawahan.
+        $perilakuBulanIni = UmpanBalikPerilaku::query()
+            ->whereIn('pegawai_id', $bawahan->pluck('id'))
+            ->untukPeriode(now()->year, now()->month)
+            ->get()
+            ->keyBy('pegawai_id');
+
         return view('penugasan::kinerja.skp-bawahan.index', [
             'tahun' => $tahun,
+            'perilakuBulanIni' => $perilakuBulanIni,
+            'labelBulanIni' => now()->locale('id')->translatedFormat('F Y'),
             'baris' => $baris,
             'ringkasan' => $ringkasan,
             'pilihanTahun' => range(now()->year + 1, now()->year - 2),

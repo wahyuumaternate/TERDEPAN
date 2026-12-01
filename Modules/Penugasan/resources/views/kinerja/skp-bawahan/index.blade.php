@@ -56,6 +56,7 @@
                                 <th>Pegawai</th>
                                 <th class="text-center">RHK</th>
                                 <th>Status SKP {{ $tahun }}</th>
+                                <th>Perilaku {{ $labelBulanIni }}</th>
                                 <th class="text-end">Aksi</th>
                             </tr>
                         </thead>
@@ -82,7 +83,21 @@
                                             <span class="badge bg-danger-subtle text-danger-emphasis"><i class="bi bi-x-circle me-1"></i>Belum dicatat</span>
                                         @endif
                                     </td>
-                                    <td class="text-end">
+                                    <td>
+                                        @php $perilaku = $perilakuBulanIni->get($pegawai->id); @endphp
+                                        @if ($perilaku?->rating_perilaku)
+                                            <span class="badge bg-success-subtle text-success-emphasis"><i class="bi bi-check2 me-1"></i>{{ $perilaku->rating_perilaku->label() }}</span>
+                                        @elseif ($perilaku)
+                                            <span class="badge bg-warning-subtle text-warning-emphasis">Rating belum dipilih</span>
+                                        @else
+                                            <span class="badge bg-body-secondary text-body">Belum diisi</span>
+                                        @endif
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        <a href="{{ route('kinerja.penilaian.perilaku.show', [$pegawai, now()->year, now()->month]) }}"
+                                            class="btn btn-sm btn-outline-primary me-1" title="Umpan balik perilaku {{ $labelBulanIni }}">
+                                            <i class="bi bi-people me-1"></i>Perilaku
+                                        </a>
                                         @if ($skp)
                                             <a href="{{ route('kinerja.skp.show', [$skp, 'tab' => 'rhk']) }}{{ $perluDiperiksa ? '#pemeriksaan' : '' }}"
                                                 class="btn btn-sm {{ $perluDiperiksa ? 'btn-primary' : 'btn-outline-secondary' }}">
@@ -94,7 +109,7 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="4" class="text-center text-body-secondary py-4">Tidak ada bawahan ASN langsung.</td></tr>
+                                <tr><td colspan="5" class="text-center text-body-secondary py-4">Tidak ada bawahan ASN langsung.</td></tr>
                             @endforelse
                         </tbody>
                     </table>

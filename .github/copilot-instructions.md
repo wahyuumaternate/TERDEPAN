@@ -25,6 +25,7 @@ These project rules take precedence over the generic package guidelines where th
 - Deadlines are date + time; a date without time means 23:59:59 WIT. Normalize input with `NormalisasiDeadline` (Form Requests use the `NormalisasiInputDeadline` concern) and display with `Penugasan::deadlineLabel()` / `Penugasan::formatDeadline()`.
 - Bukti dukung (berkas or link) goes through `BuktiDukungService` and is read via `Penugasan::buktiDukung()`; `eviden()` only returns berkas. Kolektif groups share one `TdFile` across members.
 - Penugasan no longer has prioritas, bobot, or the nilai flow. Completed tasks are verified via `PenugasanActionService::verifikasi()` (Diterima/Revisi/Ditolak, history in `knj_verifikasi`). `diterima_at` is when the employee accepted the task; `verifikasi_diterima_at` is when the work was accepted. Use `Penugasan::terkunci()` before allowing changes, and the `antreVerifikasi()` / `diterimaVerifikasi()` scopes for queries.
+- Behaviour feedback (E5) is stored per employee per month in `knj_umpan_balik_perilaku` (+ `_aspek`) via `UmpanBalikPerilakuService`; only the direct supervisor (`bawahanAsnLangsung()`) may edit. The system never recommends a behaviour rating; the rating may be empty while drafting.
 
 ## Testing
 - Tests run against the dedicated `terdepan_test` database set in `phpunit.xml`. Never point tests at `terdepan_db`: `RefreshDatabase` wipes it. `tests/Feature/TestDatabaseSafetyTest.php` guards this.
@@ -54,7 +55,7 @@ Every functional requirement is done only when all of these hold:
 
 ## Local Demo Data
 - `php artisan db:seed --class="Modules\Penugasan\Database\Seeders\KinerjaDemoSeeder"` seeds sample SKP scenarios for the synthetic accounts `*.seed.penugasan@test.local` (password `password`). It is idempotent and never runs in production; it does not touch real employee data.
-- `php artisan db:seed --class="Modules\Penugasan\Database\Seeders\PenugasanKinerjaDemoSeeder"` adds E2 penugasan scenarios (tasks prefixed `[Contoh E2]`: deadline with time, rencana aksi links, on-time/late, group, mandiri, extension request, attachments, bukti dukung links and capaian, one Diterima task and one waiting for verification). It runs `KinerjaDemoSeeder` first when needed and is skipped once `[Contoh E2]` tasks exist.
+- `php artisan db:seed --class="Modules\Penugasan\Database\Seeders\PenugasanKinerjaDemoSeeder"` adds E2 penugasan scenarios (tasks prefixed `[Contoh E2]`: deadline with time, rencana aksi links, on-time/late, group, mandiri, extension request, attachments, bukti dukung links and capaian, one Diterima task and one waiting for verification, E5 behaviour feedback for last month plus a draft for this month). It runs `KinerjaDemoSeeder` first when needed and is skipped once `[Contoh E2]` tasks exist (re-running only fills in missing E3–E5 data).
 
 
 === foundation rules ===

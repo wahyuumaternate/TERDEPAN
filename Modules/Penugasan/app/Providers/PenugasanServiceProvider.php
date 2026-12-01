@@ -11,8 +11,10 @@ use Modules\Penugasan\Console\Commands\PurgeTugasDitolak;
 use Modules\Penugasan\Console\Commands\TandaiTugasTerlambat;
 use Modules\Penugasan\Models\Penugasan;
 use Modules\Penugasan\Models\Skp;
+use Modules\Penugasan\Models\UmpanBalikPerilaku;
 use Modules\Penugasan\Policies\PenugasanPolicy;
 use Modules\Penugasan\Policies\SkpPolicy;
+use Modules\Penugasan\Policies\UmpanBalikPerilakuPolicy;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -46,6 +48,7 @@ class PenugasanServiceProvider extends ServiceProvider
     {
         Gate::policy(Penugasan::class, PenugasanPolicy::class);
         Gate::policy(Skp::class, SkpPolicy::class);
+        Gate::policy(UmpanBalikPerilaku::class, UmpanBalikPerilakuPolicy::class);
     }
 
     /**

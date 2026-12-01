@@ -780,6 +780,141 @@
                 ]
             }
         },
+        "/kinerja/penilaian/{pegawai}/{tahun}/{bulan}/perilaku": {
+            "get": {
+                "tags": [
+                    "Kinerja - Umpan Balik Perilaku"
+                ],
+                "summary": "Umpan balik perilaku pegawai untuk satu bulan: tujuh aspek berurutan beserta ekspektasi khusus dari SKP aktif",
+                "operationId": "e242a1d96ce1f3c873f8d3dd461f0317",
+                "parameters": [
+                    {
+                        "name": "pegawai",
+                        "in": "path",
+                        "description": "ID user pegawai",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "tahun",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 2027
+                        }
+                    },
+                    {
+                        "name": "bulan",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 3
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK. data.tersimpan = false bila belum pernah diisi"
+                    },
+                    "403": {
+                        "description": "Bukan pejabat penilai, pimpinan, atau admin; atau pegawai bukan ASN"
+                    },
+                    "404": {
+                        "description": "Pegawai tidak ditemukan / bulan tidak valid"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Kinerja - Umpan Balik Perilaku"
+                ],
+                "summary": "Simpan isi lengkap umpan balik perilaku (bisa bertahap). Aspek yang tidak dikirim atau kosong dihapus.",
+                "operationId": "c12b8c77d27a201ec6c3d25044161c26",
+                "parameters": [
+                    {
+                        "name": "pegawai",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "tahun",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 2027
+                        }
+                    },
+                    {
+                        "name": "bulan",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 3
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "rating_perilaku": {
+                                        "description": "Boleh kosong selama belum penetapan. Bila bukan sesuai_ekspektasi, minimal satu aspek wajib diisi",
+                                        "type": "string",
+                                        "enum": [
+                                            "di_bawah_ekspektasi",
+                                            "sesuai_ekspektasi",
+                                            "di_atas_ekspektasi"
+                                        ],
+                                        "nullable": true
+                                    },
+                                    "aspek": {
+                                        "description": "Key: berorientasi_pelayanan, akuntabel, kompeten, harmonis, loyal, adaptif, kolaboratif",
+                                        "type": "object",
+                                        "example": {
+                                            "kolaboratif": "Aktif berkoordinasi lintas bidang",
+                                            "akuntabel": null
+                                        }
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Tersimpan"
+                    },
+                    "403": {
+                        "description": "Bukan pejabat penilai (atasan langsung) pegawai ASN ini"
+                    },
+                    "422": {
+                        "description": "Validasi gagal / bulan yang akan datang / rating bukan Sesuai tanpa umpan balik aspek"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/penugasan": {
             "get": {
                 "tags": [
@@ -4451,6 +4586,10 @@
         {
             "name": "Kinerja - SKP",
             "description": "Salinan SKP pegawai ASN dari e-Kinerja BKN: SKP, RHK, indikator, ekspektasi perilaku, rencana aksi bulanan. Tanggal dalam WIT dengan offset (+09:00)."
+        },
+        {
+            "name": "Kinerja - Umpan Balik Perilaku",
+            "description": "Umpan balik perilaku bulanan per aspek BerAKHLAK dan rating perilaku oleh pejabat penilai (atasan langsung). Sistem tidak memberi rekomendasi rating perilaku."
         },
         {
             "name": "Penugasan",

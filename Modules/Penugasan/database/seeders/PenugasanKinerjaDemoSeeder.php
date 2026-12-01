@@ -8,6 +8,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Penugasan\Database\Seeders\Concerns\MembuatPegawaiSeed;
+use Modules\Penugasan\Enums\AspekBerakhlak;
 use Modules\Penugasan\Enums\HasilVerifikasi;
 use Modules\Penugasan\Enums\KetepatanWaktu;
 use Modules\Penugasan\Enums\RatingEkspektasi;
@@ -18,6 +19,7 @@ use Modules\Penugasan\Models\PerpanjanganWaktu;
 use Modules\Penugasan\Models\RencanaAksi;
 use Modules\Penugasan\Models\Rhk;
 use Modules\Penugasan\Models\Skp;
+use Modules\Penugasan\Models\UmpanBalikPerilaku;
 use Modules\Penugasan\Models\Verifikasi;
 
 /**
@@ -36,6 +38,8 @@ use Modules\Penugasan\Models\Verifikasi;
  * - E3: tugas Selesai dan tugas berjalan Jafung punya bukti dukung link; tugas Selesai
  *   bertarget punya capaian kuantitas.
  * - E4: tugas Selesai tepat waktu sudah Diterima; tugas Selesai terlambat menunggu verifikasi Kabid.
+ * - E5: umpan balik perilaku bulan lalu untuk Jafung dan Pelaksana 1 (rating sudah dipilih);
+ *   bulan ini Jafung masih draf tanpa rating, Pelaksana lain belum diisi.
  *
  * Idempotent: dilewati bila tugas contoh sudah ada. Khusus non-production.
  * Jalankan: php artisan db:seed --class="Modules\Penugasan\Database\Seeders\PenugasanKinerjaDemoSeeder"
@@ -65,7 +69,8 @@ class PenugasanKinerjaDemoSeeder extends Seeder
         if (Penugasan::withTrashed()->where('nama_tugas', 'like', self::PENANDA.'%')->exists()) {
             $jumlah = $this->lengkapiBuktiDukung();
             $diverifikasi = $this->lengkapiVerifikasi();
-            $this->command?->info("PenugasanKinerjaDemoSeeder: penugasan contoh sudah ada, dilewati ({$jumlah} tugas dilengkapi bukti dukung, {$diverifikasi} diverifikasi).");
+            $perilaku = $this->lengkapiUmpanBalikPerilaku($pegawai['kabid_ekonomi'], $pegawai['jafung_ekonomi'], $pegawai['pelaksana_ekonomi_1']);
+            $this->command?->info("PenugasanKinerjaDemoSeeder: penugasan contoh sudah ada, dilewati ({$jumlah} tugas dilengkapi bukti dukung, {$diverifikasi} diverifikasi, {$perilaku} umpan balik perilaku).");
 
             return;
         }
@@ -83,11 +88,12 @@ class PenugasanKinerjaDemoSeeder extends Seeder
             );
             $this->lengkapiBuktiDukung();
             $this->lengkapiVerifikasi();
+            $this->lengkapiUmpanBalikPerilaku($pegawai['kabid_ekonomi'], $pegawai['jafung_ekonomi'], $pegawai['pelaksana_ekonomi_1']);
         });
 
         $this->command?->info('PenugasanKinerjaDemoSeeder: penugasan contoh dibuat. Login (password: "password"):');
         $this->command?->table(['Akun', 'Yang bisa dicoba'], [
-            ['kabid.ekonomi.seed.penugasan@test.local', 'Tugas Saya > Diberikan: verifikasi tugas Selesai (Diterima/Revisi/Ditolak), setujui tugas mandiri, putuskan perpanjangan'],
+            ['kabid.ekonomi.seed.penugasan@test.local', 'Tugas Saya > Diberikan: verifikasi tugas Selesai (Diterima/Revisi/Ditolak), setujui tugas mandiri, putuskan perpanjangan; SKP Bawahan > Perilaku: umpan balik perilaku bulanan'],
             ['jafung.ekonomi.seed.penugasan@test.local', 'Tugas berjalan berjam + lampiran, tugas Terlambat, koordinator grup kolektif'],
             ['pelaksana.ekonomi1.seed.penugasan@test.local', 'Terima tugas pokok dengan memilih rencana aksi; filter RHK & bulan; tugas Selesai tepat waktu/terlambat'],
             ['pelaksana.ekonomi2.seed.penugasan@test.local', 'Tugas dengan pengajuan perpanjangan menunggu; tambah bukti dukung link/berkas'],
@@ -314,6 +320,52 @@ class PenugasanKinerjaDemoSeeder extends Seeder
         }
 
         return $tugas->count();
+    }
+
+    /**
+     * PRD E5: umpan balik perilaku dari Kabid. Bulan lalu sudah lengkap dengan rating;
+     * bulan ini Jafung masih draf tanpa rating. Baris yang sudah ada tidak diubah.
+     */
+    private function lengkapiUmpanBalikPerilaku(User $kabid, User $jafung, User $pelaksana1): int
+    {
+        $bulanLalu = now()->startOfMonth()->subMonthNoOverflow();
+        $skenario = [
+            [$jafung, $bulanLalu, RatingEkspektasi::DiAtas, [
+                AspekBerakhlak::Kolaboratif->value => 'Menggerakkan koordinasi lintas bidang saat penyusunan laporan harga bahan pokok.',
+                AspekBerakhlak::Akuntabel->value => 'Laporan selalu disertai sumber data yang dapat ditelusuri.',
+            ]],
+            [$pelaksana1, $bulanLalu, RatingEkspektasi::Sesuai, [
+                AspekBerakhlak::Adaptif->value => 'Cepat menyesuaikan diri dengan format pelaporan baru.',
+            ]],
+            [$jafung, now(), null, [
+                AspekBerakhlak::BerorientasiPelayanan->value => 'Responsif menjawab pertanyaan OPD mitra (catatan sementara).',
+            ]],
+        ];
+
+        $dibuat = 0;
+
+        foreach ($skenario as [$pegawai, $periode, $rating, $aspek]) {
+            if (! $kabid->bawahanAsnLangsung()->whereKey($pegawai->id)->exists()) {
+                continue;
+            }
+
+            $umpanBalik = UmpanBalikPerilaku::query()->firstOrCreate(
+                ['pegawai_id' => $pegawai->id, 'tahun' => $periode->year, 'bulan' => $periode->month],
+                ['penilai_id' => $kabid->id, 'rating_perilaku' => $rating],
+            );
+
+            if (! $umpanBalik->wasRecentlyCreated) {
+                continue;
+            }
+
+            foreach ($aspek as $kunci => $teks) {
+                $umpanBalik->aspek()->create(['aspek' => $kunci, 'umpan_balik' => $teks]);
+            }
+
+            $dibuat++;
+        }
+
+        return $dibuat;
     }
 
     private function lampiran(Penugasan $penugasan, User $pembuat, string $judul, string $url): void

@@ -8,6 +8,7 @@ use Modules\Penugasan\Http\Controllers\Kinerja\RencanaAksiController;
 use Modules\Penugasan\Http\Controllers\Kinerja\RhkController;
 use Modules\Penugasan\Http\Controllers\Kinerja\SkpBawahanController;
 use Modules\Penugasan\Http\Controllers\Kinerja\SkpController;
+use Modules\Penugasan\Http\Controllers\Kinerja\UmpanBalikPerilakuController;
 use Modules\Penugasan\Http\Controllers\PenugasanController;
 
 /*
@@ -132,4 +133,13 @@ Route::middleware(['auth', 'must_change_password'])->prefix('kinerja')->name('ki
 
     Route::get('/skp-bawahan', [SkpBawahanController::class, 'index'])->name('skp-bawahan.index');
     Route::get('/pegawai/{pegawai}/rencana-aksi', [RencanaAksiController::class, 'untukPegawai'])->name('pegawai.rencana-aksi');
+
+    // E5 — umpan balik perilaku bulanan
+    Route::prefix('/penilaian/{pegawai}/{tahun}/{bulan}/perilaku')
+        ->where(['tahun' => '20[0-9]{2}', 'bulan' => '[1-9]|1[0-2]'])
+        ->name('penilaian.perilaku.')
+        ->group(function () {
+            Route::get('/', [UmpanBalikPerilakuController::class, 'show'])->name('show');
+            Route::put('/', [UmpanBalikPerilakuController::class, 'update'])->name('update');
+        });
 });

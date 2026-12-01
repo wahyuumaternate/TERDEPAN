@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use Modules\Penugasan\Http\Controllers\Api\Kinerja\RencanaAksiController as KinerjaRencanaAksiController;
 use Modules\Penugasan\Http\Controllers\Api\Kinerja\RhkController as KinerjaRhkController;
 use Modules\Penugasan\Http\Controllers\Api\Kinerja\SkpController as KinerjaSkpController;
+use Modules\Penugasan\Http\Controllers\Api\Kinerja\UmpanBalikPerilakuController as KinerjaUmpanBalikPerilakuController;
 use Modules\Penugasan\Http\Controllers\Api\PenugasanController;
 
 Route::middleware(['auth:sanctum'])->prefix('v1')->group(function () {
@@ -65,4 +66,9 @@ Route::middleware(['auth:sanctum'])->prefix('v1/kinerja')->name('api.kinerja.')-
     Route::delete('rencana-aksi/{rencanaAksi}', [KinerjaRencanaAksiController::class, 'destroy'])->name('rencana-aksi.destroy');
 
     Route::get('pegawai/{pegawai}/rencana-aksi', [KinerjaRencanaAksiController::class, 'untukPegawai'])->name('pegawai.rencana-aksi');
+
+    Route::get('penilaian/{pegawai}/{tahun}/{bulan}/perilaku', [KinerjaUmpanBalikPerilakuController::class, 'show'])
+        ->where(['tahun' => '20[0-9]{2}', 'bulan' => '[1-9]|1[0-2]'])->name('penilaian.perilaku.show');
+    Route::put('penilaian/{pegawai}/{tahun}/{bulan}/perilaku', [KinerjaUmpanBalikPerilakuController::class, 'update'])
+        ->where(['tahun' => '20[0-9]{2}', 'bulan' => '[1-9]|1[0-2]'])->name('penilaian.perilaku.update');
 });

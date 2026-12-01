@@ -65,11 +65,14 @@ class PenugasanKinerjaDemoSeederTest extends TestCase
         $this->assertSame(1, Penugasan::antreVerifikasi()->count());
         $this->assertSame(1, \Modules\Penugasan\Models\Verifikasi::count());
         $jumlahBukti = \Modules\Penugasan\Models\PenugasanEviden::count();
+        $this->assertSame(3, \Modules\Penugasan\Models\UmpanBalikPerilaku::count());
+        $this->assertSame(1, \Modules\Penugasan\Models\UmpanBalikPerilaku::whereNull('rating_perilaku')->count());
 
         $this->seed(PenugasanKinerjaDemoSeeder::class);
         $this->assertSame($jumlah, Penugasan::count());
         $this->assertSame($jumlahBukti, \Modules\Penugasan\Models\PenugasanEviden::count());
         $this->assertSame(1, \Modules\Penugasan\Models\Verifikasi::count());
+        $this->assertSame(3, \Modules\Penugasan\Models\UmpanBalikPerilaku::count());
     }
 
     public function test_akun_contoh_bisa_membuka_tugas_saya_dan_detail(): void
