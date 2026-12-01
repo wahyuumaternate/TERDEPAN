@@ -11,10 +11,14 @@ use Modules\Penugasan\Console\Commands\KirimReminderDeadlinePenugasan;
 use Modules\Penugasan\Console\Commands\KunciPeriodeKinerja;
 use Modules\Penugasan\Console\Commands\PurgeTugasDitolak;
 use Modules\Penugasan\Console\Commands\TandaiTugasTerlambat;
+use Modules\Penugasan\Data\LaporanBulanan;
+use Modules\Penugasan\Models\BuktiDukungLink;
 use Modules\Penugasan\Models\PenilaianPeriodik;
 use Modules\Penugasan\Models\Penugasan;
+use Modules\Penugasan\Models\RealisasiTeks;
 use Modules\Penugasan\Models\Skp;
 use Modules\Penugasan\Models\UmpanBalikPerilaku;
+use Modules\Penugasan\Policies\LaporanBulananPolicy;
 use Modules\Penugasan\Policies\PenilaianPeriodikPolicy;
 use Modules\Penugasan\Policies\PenugasanPolicy;
 use Modules\Penugasan\Policies\SkpPolicy;
@@ -54,6 +58,9 @@ class PenugasanServiceProvider extends ServiceProvider
         Gate::policy(Skp::class, SkpPolicy::class);
         Gate::policy(UmpanBalikPerilaku::class, UmpanBalikPerilakuPolicy::class);
         Gate::policy(PenilaianPeriodik::class, PenilaianPeriodikPolicy::class);
+        Gate::policy(LaporanBulanan::class, LaporanBulananPolicy::class);
+        Gate::policy(RealisasiTeks::class, LaporanBulananPolicy::class);
+        Gate::policy(BuktiDukungLink::class, LaporanBulananPolicy::class);
     }
 
     /**

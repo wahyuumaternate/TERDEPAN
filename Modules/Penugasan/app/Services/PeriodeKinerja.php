@@ -74,6 +74,22 @@ class PeriodeKinerja
     }
 
     /**
+     * Periode yang lazim dibuka: bulan lalu selama masa penutupan (sampai tanggal penutupan),
+     * selain itu bulan berjalan.
+     *
+     * @return array{0: int, 1: int}
+     */
+    public function periodeBawaan(?DateTimeInterface $sekarang = null): array
+    {
+        $sekarang = CarbonImmutable::instance($sekarang ?? now())->setTimezone(config('app.timezone'));
+        $periode = $sekarang->day <= (int) config('penugasan.kinerja.tanggal_penutupan')
+            ? $sekarang->startOfMonth()->subMonthNoOverflow()
+            : $sekarang;
+
+        return [$periode->year, $periode->month];
+    }
+
+    /**
      * Periode penilaian pegawai sudah dikunci (BR-10): tugas, verifikasi, umpan balik, dan
      * penetapan pada periode itu tidak bisa diubah sampai Admin membuka kunci.
      */

@@ -58,7 +58,12 @@
                 <div class="fw-semibold fs-5">{{ $pegawai->nama }}</div>
                 <div class="small text-body-secondary">{{ $pegawai->profile?->jabatan?->nama }} · {{ $labelPeriode }}</div>
             </div>
-            <span class="badge bg-{{ $warnaStatus }}-subtle text-{{ $warnaStatus }}-emphasis fs-6">{{ $labelStatus }}</span>
+            <div class="d-flex align-items-center gap-2">
+                <a class="btn btn-sm btn-outline-secondary" href="{{ $milikSendiri ? route('kinerja.laporan.show', ['periode' => sprintf('%d-%02d', $tahun, $bulan)]) : route('kinerja.laporan.pegawai', [$pegawai, 'periode' => sprintf('%d-%02d', $tahun, $bulan)]) }}">
+                    <i class="bi bi-file-earmark-text me-1"></i>Laporan bulanan
+                </a>
+                <span class="badge bg-{{ $warnaStatus }}-subtle text-{{ $warnaStatus }}-emphasis fs-6">{{ $labelStatus }}</span>
+            </div>
         </div>
 
         @if ($penilaian->terkunci())

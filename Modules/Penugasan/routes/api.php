@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Modules\Penugasan\Http\Controllers\Api\Kinerja\LaporanBulananController as KinerjaLaporanBulananController;
 use Modules\Penugasan\Http\Controllers\Api\Kinerja\PenilaianController as KinerjaPenilaianController;
 use Modules\Penugasan\Http\Controllers\Api\Kinerja\RencanaAksiController as KinerjaRencanaAksiController;
 use Modules\Penugasan\Http\Controllers\Api\Kinerja\RhkController as KinerjaRhkController;
@@ -87,4 +88,10 @@ Route::middleware(['auth:sanctum'])->prefix('v1/kinerja')->name('api.kinerja.')-
             Route::post('tetapkan', [KinerjaPenilaianController::class, 'tetapkan'])->name('tetapkan');
             Route::post('buka-kunci', [KinerjaPenilaianController::class, 'bukaKunci'])->name('buka-kunci');
         });
+
+    Route::get('laporan', [KinerjaLaporanBulananController::class, 'show'])->name('laporan.show');
+    Route::get('laporan/pegawai/{pegawai}', [KinerjaLaporanBulananController::class, 'showPegawai'])->whereNumber('pegawai')->name('laporan.pegawai');
+    Route::put('laporan/rencana-aksi/{rencanaAksi}/realisasi', [KinerjaLaporanBulananController::class, 'simpanRealisasi'])->name('laporan.realisasi.simpan');
+    Route::delete('laporan/rencana-aksi/{rencanaAksi}/realisasi', [KinerjaLaporanBulananController::class, 'resetRealisasi'])->name('laporan.realisasi.reset');
+    Route::post('laporan/bukti-link/{link}/cabut', [KinerjaLaporanBulananController::class, 'cabutLink'])->name('laporan.bukti-link.cabut');
 });

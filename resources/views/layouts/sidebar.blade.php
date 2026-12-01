@@ -193,6 +193,14 @@
                      </a>
                  </li>
              @endcan
+             @if (auth()->user()->profile)
+                 <li class="nav-item">
+                     <a href="{{ route('kinerja.laporan.show') }}"
+                         class="nav-link {{ Request::is('kinerja/laporan*') ? '' : 'collapsed' }}">
+                         <i class="bi bi-file-earmark-text"></i><span>Laporan Bulanan</span>
+                     </a>
+                 </li>
+             @endif
              @can('viewAny', \Modules\Penugasan\Models\PenilaianPeriodik::class)
                  <li class="nav-item">
                      <a href="{{ route('kinerja.penilaian.index') }}"

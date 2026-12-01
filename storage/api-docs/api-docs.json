@@ -15,6 +15,211 @@
         }
     ],
     "paths": {
+        "/kinerja/laporan": {
+            "get": {
+                "tags": [
+                    "Kinerja - Laporan Bulanan"
+                ],
+                "summary": "Laporan bulanan milik user login. Pegawai Kontrak mendapat laporan kegiatan (tanpa RHK/rating).",
+                "operationId": "a696eba329a685cb46870d52600f2e67",
+                "parameters": [
+                    {
+                        "name": "tahun",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 2027
+                        }
+                    },
+                    {
+                        "name": "bulan",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 3
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/kinerja/laporan/pegawai/{pegawai}": {
+            "get": {
+                "tags": [
+                    "Kinerja - Laporan Bulanan"
+                ],
+                "summary": "Laporan bulanan bawahan (baca-saja) untuk atasan langsung, pimpinan, atau admin",
+                "operationId": "cf830f84f537629f6bc82242a1f4b263",
+                "parameters": [
+                    {
+                        "name": "pegawai",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "tahun",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "bulan",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "403": {
+                        "description": "Bukan atasan langsung/pimpinan/admin"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/kinerja/laporan/rencana-aksi/{rencanaAksi}/realisasi": {
+            "put": {
+                "tags": [
+                    "Kinerja - Laporan Bulanan"
+                ],
+                "summary": "Simpan suntingan kalimat realisasi rencana aksi",
+                "operationId": "32b3b94b146ecd3996e51a39273d6980",
+                "parameters": [
+                    {
+                        "name": "rencanaAksi",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "teks_realisasi"
+                                ],
+                                "properties": {
+                                    "teks_realisasi": {
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Tersimpan"
+                    },
+                    "403": {
+                        "description": "Bukan pemilik / periode dikunci"
+                    },
+                    "422": {
+                        "description": "Kosong atau lebih dari 5000 karakter"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Kinerja - Laporan Bulanan"
+                ],
+                "summary": "Kembalikan realisasi ke kalimat otomatis",
+                "operationId": "4e11d41cfec5f81a2a7f4b66602825e5",
+                "parameters": [
+                    {
+                        "name": "rencanaAksi",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "403": {
+                        "description": "Bukan pemilik / periode dikunci"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/kinerja/laporan/bukti-link/{link}/cabut": {
+            "post": {
+                "tags": [
+                    "Kinerja - Laporan Bulanan"
+                ],
+                "summary": "Cabut link bukti dukung (pegawai pemilik atau Admin). Link baru dibuat saat laporan dibuka lagi.",
+                "operationId": "7b51d00cc6f96dd4a48fd23f862b8296",
+                "parameters": [
+                    {
+                        "name": "link",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Dicabut"
+                    },
+                    "403": {
+                        "description": "Bukan pemilik/admin atau sudah dicabut"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/kinerja/penilaian": {
             "get": {
                 "tags": [
@@ -5013,6 +5218,10 @@
         }
     },
     "tags": [
+        {
+            "name": "Kinerja - Laporan Bulanan",
+            "description": "Laporan bulanan siap salin per RHK (PRD E7). `teks_salin` berisi teks polos per kolom yang identik dengan tombol Salin di web."
+        },
         {
             "name": "Kinerja - Penilaian Periodik",
             "description": "Rekap bulanan, rekomendasi rating hasil kerja (BR-5), umpan balik per RHK, penetapan rating & predikat oleh pejabat penilai, kunci periode. Selama SOP belum berlaku data berlabel uji_coba."

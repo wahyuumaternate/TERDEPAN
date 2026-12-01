@@ -4,6 +4,8 @@ use Illuminate\Support\Facades\Route;
 use Modules\Penugasan\Http\Controllers\Api\PushSubscriptionController;
 use Modules\Penugasan\Http\Controllers\ApiController;
 use Modules\Penugasan\Http\Controllers\DashboardController;
+use Modules\Penugasan\Http\Controllers\Kinerja\BuktiDukungPublikController;
+use Modules\Penugasan\Http\Controllers\Kinerja\LaporanBulananController;
 use Modules\Penugasan\Http\Controllers\Kinerja\PenilaianBawahanController;
 use Modules\Penugasan\Http\Controllers\Kinerja\PenilaianSayaController;
 use Modules\Penugasan\Http\Controllers\Kinerja\RekapPimpinanController;
@@ -159,4 +161,21 @@ Route::middleware(['auth', 'must_change_password'])->prefix('kinerja')->name('ki
         });
     Route::get('/penilaian-saya', [PenilaianSayaController::class, 'index'])->name('penilaian-saya.index');
     Route::get('/rekap-pimpinan', [RekapPimpinanController::class, 'index'])->name('rekap-pimpinan.index');
+
+    // E7 — laporan bulanan siap salin
+    Route::get('/laporan', [LaporanBulananController::class, 'show'])->name('laporan.show');
+    Route::get('/laporan/pdf', [LaporanBulananController::class, 'pdf'])->name('laporan.pdf');
+    Route::get('/laporan/excel', [LaporanBulananController::class, 'excel'])->name('laporan.excel');
+    Route::get('/laporan/pegawai/{pegawai}', [LaporanBulananController::class, 'showPegawai'])->whereNumber('pegawai')->name('laporan.pegawai');
+    Route::put('/laporan/rencana-aksi/{rencanaAksi}/realisasi', [LaporanBulananController::class, 'simpanRealisasi'])->name('laporan.realisasi.simpan');
+    Route::delete('/laporan/rencana-aksi/{rencanaAksi}/realisasi', [LaporanBulananController::class, 'resetRealisasi'])->name('laporan.realisasi.reset');
+    Route::post('/laporan/bukti-link/{link}/cabut', [LaporanBulananController::class, 'cabutLink'])->name('laporan.bukti-link.cabut');
+});
+
+/*
+| PRD BR-8: halaman publik bukti dukung, tanpa login. Token acak 48 karakter, dapat dicabut.
+*/
+Route::middleware('throttle:60,1')->prefix('bukti/{token}')->where(['token' => '[A-Za-z0-9]{48}'])->group(function () {
+    Route::get('/', [BuktiDukungPublikController::class, 'show'])->name('bukti-dukung.publik');
+    Route::get('/berkas/{bukti}', [BuktiDukungPublikController::class, 'unduh'])->middleware('signed')->name('bukti-dukung.publik.berkas');
 });
