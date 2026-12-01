@@ -1278,7 +1278,7 @@
                 "tags": [
                     "Penugasan"
                 ],
-                "summary": "Pegawai mengajukan Selesai (proses/revisi/terlambat -> selesai)",
+                "summary": "Pegawai mengajukan Selesai (proses/revisi/terlambat -> selesai). Wajib minimal satu bukti dukung (berkas atau link); capaian_kuantitas wajib bila tugas punya target_value. ketepatan_waktu dihitung saat ini",
                 "operationId": "4c85b4ca2ee8458c1623846f5c6db5b7",
                 "parameters": [
                     {
@@ -1290,6 +1290,23 @@
                         }
                     }
                 ],
+                "requestBody": {
+                    "required": false,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "capaian_kuantitas": {
+                                        "description": "Wajib bila tugas punya target",
+                                        "type": "number",
+                                        "example": 3
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "description": "OK"
@@ -1298,7 +1315,7 @@
                         "description": "Tidak memiliki izin"
                     },
                     "422": {
-                        "description": "Status tidak sesuai atau belum ada bukti pengerjaan"
+                        "description": "Status tidak sesuai, belum ada bukti dukung, atau capaian belum diisi"
                     }
                 },
                 "security": [
@@ -1586,6 +1603,199 @@
                     },
                     "403": {
                         "description": "Tidak memiliki izin"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/penugasan/{id}/bukti-dukung": {
+            "get": {
+                "tags": [
+                    "Penugasan"
+                ],
+                "summary": "Daftar bukti dukung tugas (berkas dan link). Berkas menyertakan download_url",
+                "operationId": "13d5687d27caec5397c9afe309341aed",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "403": {
+                        "description": "Tidak memiliki akses"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Penugasan"
+                ],
+                "summary": "Unggah berkas bukti dukung (multipart, maks. 100MB, dokumen/gambar). Grup kolektif: hanya koordinator, berlaku untuk semua anggota",
+                "operationId": "86685a79f825eb9897186af8eb52bbcd",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "required": [
+                                    "file"
+                                ],
+                                "properties": {
+                                    "file": {
+                                        "type": "string",
+                                        "format": "binary"
+                                    },
+                                    "is_internal": {
+                                        "description": "Tidak ditampilkan di link bukti dukung publik",
+                                        "type": "boolean"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created"
+                    },
+                    "403": {
+                        "description": "Bukan pemilik/koordinator atau status tidak mengizinkan"
+                    },
+                    "422": {
+                        "description": "Berkas tidak valid"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/penugasan/{id}/bukti-dukung/link": {
+            "post": {
+                "tags": [
+                    "Penugasan"
+                ],
+                "summary": "Tambah bukti dukung berupa link (http/https) dengan judul",
+                "operationId": "86e915770d608bc8483ad12a7643280e",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "url",
+                                    "judul"
+                                ],
+                                "properties": {
+                                    "url": {
+                                        "type": "string",
+                                        "example": "https://drive.google.com/..."
+                                    },
+                                    "judul": {
+                                        "type": "string",
+                                        "example": "Foto kegiatan rapat"
+                                    },
+                                    "is_internal": {
+                                        "type": "boolean"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Created"
+                    },
+                    "403": {
+                        "description": "Tidak memiliki izin"
+                    },
+                    "422": {
+                        "description": "Validasi gagal"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/penugasan/{id}/bukti-dukung/{bukti}": {
+            "delete": {
+                "tags": [
+                    "Penugasan"
+                ],
+                "summary": "Hapus bukti dukung (berkas atau link) selama tugas belum Selesai",
+                "operationId": "5c31896cc5985213c41332bc7d782cb0",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "bukti",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "403": {
+                        "description": "Tidak memiliki izin"
+                    },
+                    "404": {
+                        "description": "Bukti dukung tidak ditemukan"
                     }
                 },
                 "security": [

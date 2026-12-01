@@ -159,7 +159,7 @@
                                 @endif
                                 @if ($izin['uploadEviden'] && ! $bukanKoordinatorGrupKolektif)
                                     <a href="{{ route('penugasan.form-upload-bukti', $penugasan->id) }}" class="btn btn-primary btn-sm">
-                                        <i class="bi bi-cloud-upload me-1"></i>Upload Bukti Pengerjaan
+                                        <i class="bi bi-cloud-upload me-1"></i>Tambah Bukti Dukung
                                     </a>
                                 @endif
                                 @if ($izin['ajukanPerpanjangan'] && ! $bukanKoordinatorGrupKolektif)
@@ -168,7 +168,7 @@
                                     </button>
                                 @endif
                                 @if ($izin['submit'] && ! $bukanKoordinatorGrupKolektif)
-                                    <button class="btn btn-success btn-sm" onclick="aksiSederhana('submit', 'Penugasan diajukan Selesai')">
+                                    <button class="btn btn-success btn-sm" @if ($penugasan->target_value !== null) data-bs-toggle="modal" data-bs-target="#submitModal" @else onclick="ajukanSelesai()" @endif>
                                         <i class="bi bi-send-check me-1"></i>Selesaikan Tugas
                                     </button>
                                 @endif
@@ -276,8 +276,13 @@
                                     <div class="col-md-4 info-tile">
                                         <div class="info-tile-icon"><i class="bi bi-bullseye"></i></div>
                                         <div>
-                                            <small class="text-muted d-block">Target</small>
-                                            <div class="fw-semibold">{{ $penugasan->target_value }} {{ $penugasan->satuan }}</div>
+                                            <small class="text-muted d-block">{{ $penugasan->capaian_kuantitas !== null ? 'Capaian / Target' : 'Target' }}</small>
+                                            <div class="fw-semibold">
+                                                @if ($penugasan->capaian_kuantitas !== null)
+                                                    {{ (float) $penugasan->capaian_kuantitas }} /
+                                                @endif
+                                                {{ (float) $penugasan->target_value }} {{ $penugasan->satuan }}
+                                            </div>
                                         </div>
                                     </div>
                                 @endif
@@ -386,29 +391,38 @@
                     <!-- Evidence -->
                     <div class="card shadow-sm border-0 mb-3">
                         <div class="card-header bg-white d-flex align-items-center justify-content-between">
-                            <h6 class="card-title my-0 pt-2 pb-0"><i class="bi bi-paperclip me-2 text-primary"></i>Evidence &amp; Perpanjangan</h6>
-                            <span class="badge bg-secondary bg-opacity-50 text-body">{{ $penugasan->eviden->count() }}</span>
+                            <h6 class="card-title my-0 pt-2 pb-0"><i class="bi bi-paperclip me-2 text-primary"></i>Bukti Dukung &amp; Perpanjangan</h6>
+                            <span class="badge bg-secondary bg-opacity-50 text-body">{{ $penugasan->buktiDukung->count() }}</span>
                         </div>
                         <div class="card-body pt-2">
-                            <h6 class="small text-muted text-uppercase mb-2">Bukti Pengerjaan</h6>
-                            @forelse ($penugasan->eviden as $file)
-                                <div class="d-flex align-items-center justify-content-between file-item px-2 py-2 rounded-2">
-                                    <div class="d-flex align-items-center gap-2">
-                                        <i class="bi bi-file-earmark-text text-primary fs-5"></i>
-                                        <span class="small">{{ $file->original_name }}</span>
+                            <h6 class="small text-muted text-uppercase mb-2">Bukti Dukung</h6>
+                            @forelse ($penugasan->buktiDukung as $bukti)
+                                <div class="d-flex align-items-center justify-content-between file-item px-2 py-2 rounded-2 gap-2">
+                                    <div class="d-flex align-items-center gap-2 text-truncate">
+                                        <i class="bi {{ $bukti->isLink() ? 'bi-link-45deg' : 'bi-file-earmark-text' }} text-primary fs-5"></i>
+                                        <span class="small text-truncate">{{ $bukti->labelTampil() }}</span>
+                                        @if ($bukti->is_internal)
+                                            <span class="badge bg-secondary-subtle text-secondary-emphasis" title="Tidak ditampilkan di link bukti dukung">Internal</span>
+                                        @endif
                                     </div>
-                                    <div class="d-flex gap-1">
-                                        <button type="button" class="btn btn-sm btn-outline-primary" title="Preview"
-                                            onclick="bukaPreviewEviden({{ Js::from($file->original_name) }}, {{ Js::from(route('terminaldata.filesData.serve', $file->id)) }}, {{ Js::from(route('terminaldata.filesData.download', $file->id)) }}, {{ $file->isImage() ? 'true' : 'false' }}, {{ $file->isPdf() ? 'true' : 'false' }})">
-                                            <i class="bi bi-eye"></i>
-                                        </button>
-                                        <a href="{{ route('terminaldata.filesData.download', $file->id) }}" class="btn btn-sm btn-outline-secondary" title="Download">
-                                            <i class="bi bi-download"></i>
-                                        </a>
+                                    <div class="d-flex gap-1 flex-shrink-0">
+                                        @if ($bukti->isLink())
+                                            <a href="{{ $bukti->url }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary" title="Buka link">
+                                                <i class="bi bi-box-arrow-up-right"></i>
+                                            </a>
+                                        @elseif ($bukti->file)
+                                            <button type="button" class="btn btn-sm btn-outline-primary" title="Preview"
+                                                onclick="bukaPreviewEviden({{ Js::from($bukti->file->original_name) }}, {{ Js::from(route('terminaldata.filesData.serve', $bukti->file->id)) }}, {{ Js::from(route('terminaldata.filesData.download', $bukti->file->id)) }}, {{ $bukti->file->isImage() ? 'true' : 'false' }}, {{ $bukti->file->isPdf() ? 'true' : 'false' }})">
+                                                <i class="bi bi-eye"></i>
+                                            </button>
+                                            <a href="{{ route('terminaldata.filesData.download', $bukti->file->id) }}" class="btn btn-sm btn-outline-secondary" title="Download">
+                                                <i class="bi bi-download"></i>
+                                            </a>
+                                        @endif
                                     </div>
                                 </div>
                             @empty
-                                <p class="text-muted small">Belum ada file bukti diupload.</p>
+                                <p class="text-muted small">Belum ada bukti dukung.</p>
                             @endforelse
 
                             @if ($penugasan->perpanjanganWaktu->isNotEmpty())
@@ -675,6 +689,33 @@
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
                         <button type="button" class="btn btn-primary" onclick="simpanNilai()">Simpan Penilaian</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if ($izin['submit'] && $penugasan->target_value !== null)
+        <!-- Modal Ajukan Selesai dengan capaian kuantitas (FR-3.4) -->
+        <div class="modal fade" id="submitModal" tabindex="-1" aria-labelledby="submitModalLabel">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="submitModalLabel"><i class="bi bi-send-check me-2"></i>Ajukan Selesai</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="small text-muted mb-2">Target tugas: <strong>{{ (float) $penugasan->target_value }} {{ $penugasan->satuan }}</strong>. Bukti dukung terlampir: {{ $penugasan->buktiDukung->count() }}.</p>
+                        <label class="form-label" for="capaianKuantitas">Capaian <span class="text-danger">*</span></label>
+                        <div class="input-group">
+                            <input type="number" class="form-control" id="capaianKuantitas" min="0" step="0.01" required>
+                            <span class="input-group-text">{{ $penugasan->satuan ?: 'satuan' }}</span>
+                        </div>
+                        <div class="form-text">Waktu pengajuan dicatat untuk menentukan Tepat Waktu atau Terlambat (deadline {{ $penugasan->deadlineLabel() }}).</div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                        <button type="button" class="btn btn-success" onclick="ajukanSelesai(document.getElementById('capaianKuantitas').value)">Ajukan Selesai</button>
                     </div>
                 </div>
             </div>
@@ -956,6 +997,27 @@
             function aksiSederhana(aksi, pesanSukses) {
                 postJson(`{{ url('/penugasan') }}/${penugasanId}/${aksi}`)
                     .then(data => data.success ? reloadWithMessage(data.message || pesanSukses) : showError(data.message));
+            }
+
+            function ajukanSelesai(capaian = null) {
+                if (capaian !== null && capaian === '') {
+                    showError('Isi capaian kuantitas terlebih dahulu.');
+                    return;
+                }
+                const kirim = () => postJson(`{{ url('/penugasan') }}/${penugasanId}/submit`, capaian === null ? {} : { capaian_kuantitas: capaian })
+                    .then(data => data.success ? reloadWithMessage(data.message) : showError(data.message));
+                if (capaian !== null) {
+                    kirim();
+                    return;
+                }
+                Swal.fire({
+                    title: 'Ajukan Selesai?',
+                    text: 'Waktu pengajuan dicatat untuk menentukan Tepat Waktu atau Terlambat.',
+                    icon: 'question',
+                    showCancelButton: true,
+                    confirmButtonText: 'Ajukan',
+                    cancelButtonText: 'Batal'
+                }).then(result => result.isConfirmed && kirim());
             }
 
             function tolakTugas() {
@@ -1242,7 +1304,7 @@
                     updatedAt: @json(optional($penugasan->updated_at)->toIso8601String()),
                     status: @json($penugasan->status),
                     progressPersen: @json((float) $penugasan->progress_persen),
-                    attachedFilesCount: {{ $penugasan->eviden->count() }},
+                    attachedFilesCount: {{ $penugasan->buktiDukung->count() }},
                     progressCount: {{ $penugasan->progress->count() }},
                     historyRevisiCount: {{ $penugasan->historyRevisi->count() }},
                     perpanjanganWaktuCount: {{ $penugasan->perpanjanganWaktu->count() }},

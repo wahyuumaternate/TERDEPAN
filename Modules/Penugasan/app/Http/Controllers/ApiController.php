@@ -293,6 +293,12 @@ class ApiController extends Controller
                     'download_url' => route('terminaldata.filesData.download', $file->id),
                     'preview_url' => route('terminaldata.filesData.serve', $file->id),
                 ])->values(),
+                'link' => $request->input('tipe') === 'foto' ? [] : $service->linkBulan($pegawai, $tahun, $bulan)->map(fn ($bukti) => [
+                    'id' => $bukti->id,
+                    'judul' => $bukti->judul,
+                    'url' => $bukti->url,
+                    'nama_tugas' => $bukti->penugasan?->nama_tugas,
+                ])->values(),
             ],
         ]);
     }

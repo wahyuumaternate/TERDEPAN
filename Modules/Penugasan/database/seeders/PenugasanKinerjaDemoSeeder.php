@@ -10,6 +10,7 @@ use Illuminate\Support\Str;
 use Modules\Penugasan\Database\Seeders\Concerns\MembuatPegawaiSeed;
 use Modules\Penugasan\Enums\KetepatanWaktu;
 use Modules\Penugasan\Models\Penugasan;
+use Modules\Penugasan\Models\PenugasanEviden;
 use Modules\Penugasan\Models\PenugasanLampiran;
 use Modules\Penugasan\Models\PerpanjanganWaktu;
 use Modules\Penugasan\Models\RencanaAksi;
@@ -29,6 +30,8 @@ use Modules\Penugasan\Models\Skp;
  *   tugas mandiri menunggu persetujuan Kabid.
  * - Grup kolektif Jafung (koordinator) + Pelaksana Ekonomi 1, rencana aksi per anggota.
  * - Pelaksana Ekonomi 2: tugas tambahan dengan pengajuan perpanjangan menunggu keputusan.
+ * - E3: tugas Selesai dan tugas berjalan Jafung punya bukti dukung link; tugas Selesai
+ *   bertarget punya capaian kuantitas.
  *
  * Idempotent: dilewati bila tugas contoh sudah ada. Khusus non-production.
  * Jalankan: php artisan db:seed --class="Modules\Penugasan\Database\Seeders\PenugasanKinerjaDemoSeeder"
@@ -56,7 +59,8 @@ class PenugasanKinerjaDemoSeeder extends Seeder
         }
 
         if (Penugasan::withTrashed()->where('nama_tugas', 'like', self::PENANDA.'%')->exists()) {
-            $this->command?->info('PenugasanKinerjaDemoSeeder: penugasan contoh sudah ada, dilewati.');
+            $jumlah = $this->lengkapiBuktiDukung();
+            $this->command?->info("PenugasanKinerjaDemoSeeder: penugasan contoh sudah ada, dilewati ({$jumlah} tugas dilengkapi bukti dukung).");
 
             return;
         }
@@ -65,19 +69,22 @@ class PenugasanKinerjaDemoSeeder extends Seeder
             $this->call(KinerjaDemoSeeder::class);
         }
 
-        DB::transaction(fn () => $this->buatSkenario(
-            $pegawai['kabid_ekonomi'],
-            $pegawai['jafung_ekonomi'],
-            $pegawai['pelaksana_ekonomi_1'],
-            $pegawai['pelaksana_ekonomi_2'],
-        ));
+        DB::transaction(function () use ($pegawai): void {
+            $this->buatSkenario(
+                $pegawai['kabid_ekonomi'],
+                $pegawai['jafung_ekonomi'],
+                $pegawai['pelaksana_ekonomi_1'],
+                $pegawai['pelaksana_ekonomi_2'],
+            );
+            $this->lengkapiBuktiDukung();
+        });
 
         $this->command?->info('PenugasanKinerjaDemoSeeder: penugasan contoh dibuat. Login (password: "password"):');
         $this->command?->table(['Akun', 'Yang bisa dicoba'], [
             ['kabid.ekonomi.seed.penugasan@test.local', 'Tugas Saya > Diberikan: setujui tugas mandiri, putuskan perpanjangan, lihat ketepatan waktu & lampiran'],
             ['jafung.ekonomi.seed.penugasan@test.local', 'Tugas berjalan berjam + lampiran, tugas Terlambat, koordinator grup kolektif'],
             ['pelaksana.ekonomi1.seed.penugasan@test.local', 'Terima tugas pokok dengan memilih rencana aksi; filter RHK & bulan; tugas Selesai tepat waktu/terlambat'],
-            ['pelaksana.ekonomi2.seed.penugasan@test.local', 'Tugas dengan pengajuan perpanjangan menunggu'],
+            ['pelaksana.ekonomi2.seed.penugasan@test.local', 'Tugas dengan pengajuan perpanjangan menunggu; tambah bukti dukung link/berkas'],
         ]);
     }
 
@@ -235,6 +242,36 @@ class PenugasanKinerjaDemoSeeder extends Seeder
 
         return $rhk->rencanaAksi()->where('bulan', $deadline->month)->orderBy('created_at')->first()
             ?? $rhk->rencanaAksi()->create(['tahun' => $deadline->year, 'bulan' => $deadline->month, 'uraian' => $uraian, 'target_kuantitas' => 1, 'satuan' => 'kegiatan']);
+    }
+
+    /**
+     * PRD E3: tugas contoh yang sudah Selesai dan tugas berjalan milik Jafung diberi bukti dukung
+     * link; tugas Selesai bertarget diberi capaian. Idempotent per tugas sehingga juga
+     * melengkapi data contoh E2 yang sudah ada di database lokal.
+     */
+    private function lengkapiBuktiDukung(): int
+    {
+        $tugas = Penugasan::query()
+            ->where('nama_tugas', 'like', self::PENANDA.'%')
+            ->where(fn ($query) => $query->where('status', Penugasan::STATUS_SELESAI)->orWhere('nama_tugas', 'like', '%matriks usulan%'))
+            ->whereDoesntHave('buktiDukung')
+            ->get();
+
+        foreach ($tugas as $penugasan) {
+            PenugasanEviden::create([
+                'penugasan_id' => $penugasan->id,
+                'jenis' => PenugasanEviden::JENIS_LINK,
+                'url' => 'https://example.com/bukti/'.Str::slug(Str::after($penugasan->nama_tugas, self::PENANDA.' ')),
+                'judul' => 'Bukti: '.Str::after($penugasan->nama_tugas, self::PENANDA.' '),
+                'created_by' => $penugasan->pegawai_id,
+            ]);
+
+            if ($penugasan->status === Penugasan::STATUS_SELESAI && str_contains($penugasan->nama_tugas, 'harga bahan pokok')) {
+                $penugasan->update(['target_value' => 4, 'satuan' => 'pasar', 'capaian_kuantitas' => 4]);
+            }
+        }
+
+        return $tugas->count();
     }
 
     private function lampiran(Penugasan $penugasan, User $pembuat, string $judul, string $url): void

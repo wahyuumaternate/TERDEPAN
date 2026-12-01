@@ -83,10 +83,17 @@ class EvidenKinerjaReportTest extends TestCase
         $this->lampirkanEviden($tugas, $pegawai, 'jpg');
         $this->lampirkanEviden($tugas, $pegawai, 'pdf');
 
+        \Modules\Penugasan\Models\PenugasanEviden::create([
+            'penugasan_id' => $tugas->id, 'jenis' => 'link', 'url' => 'https://contoh.go.id/foto',
+            'judul' => 'Album foto kegiatan', 'created_by' => $pegawai->id,
+        ]);
+
         $response = $this->actingAs($pegawai)->getJson(route('penugasan.api.laporan-eviden'));
 
         $response->assertStatus(200);
         $this->assertSame(2, $response->json('data.total'));
+        $response->assertJsonPath('data.link.0.judul', 'Album foto kegiatan')
+            ->assertJsonPath('data.link.0.nama_tugas', 'Tugas Uji Laporan');
     }
 
     public function test_filter_tipe_foto_hanya_mengembalikan_gambar(): void

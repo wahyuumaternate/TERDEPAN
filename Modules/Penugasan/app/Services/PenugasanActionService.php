@@ -302,7 +302,11 @@ class PenugasanActionService
         return $penugasan->fresh();
     }
 
-    public function submit(Penugasan $penugasan, User $actor): Penugasan
+    /**
+     * FR-3.3: minimal satu bukti dukung (berkas atau link). FR-3.4: capaian kuantitas wajib
+     * dilaporkan bila tugas punya target.
+     */
+    public function submit(Penugasan $penugasan, User $actor, float|string|null $capaianKuantitas = null): Penugasan
     {
         Gate::forUser($actor)->authorize('submit', $penugasan);
         $this->tolakJikaBukanKoordinatorGrup($penugasan, 'Hanya koordinator grup yang bisa mengajukan Selesai untuk tugas ini');
@@ -313,9 +317,15 @@ class PenugasanActionService
             ]);
         }
 
-        if ($penugasan->eviden()->count() === 0) {
+        if ($penugasan->buktiDukung()->count() === 0) {
             throw ValidationException::withMessages([
-                'bukti' => 'Harap upload bukti pengerjaan terlebih dahulu',
+                'bukti' => 'Tambahkan minimal satu bukti dukung (berkas atau link) terlebih dahulu',
+            ]);
+        }
+
+        if ($penugasan->target_value !== null && ($capaianKuantitas === null || $capaianKuantitas === '')) {
+            throw ValidationException::withMessages([
+                'capaian_kuantitas' => 'Laporkan capaian kuantitas tugas ini (target '.(float) $penugasan->target_value.' '.$penugasan->satuan.').',
             ]);
         }
 
@@ -326,6 +336,7 @@ class PenugasanActionService
             'status' => Penugasan::STATUS_SELESAI,
             'tanggal_diselesaikan' => $selesaiAt,
             'progress_persen' => 100,
+            'capaian_kuantitas' => $capaianKuantitas === '' ? null : $capaianKuantitas,
             'diajukan_selesai_pertama_at' => $penugasan->diajukan_selesai_pertama_at ?? $selesaiAt,
             ...$this->ketepatanWaktuSaatSubmit($penugasan, $selesaiAt),
         ];

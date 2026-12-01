@@ -24,6 +24,10 @@ Route::middleware(['auth:sanctum'])->prefix('v1')->group(function () {
         Route::post('/revisi', [PenugasanController::class, 'revisi'])->name('penugasan.revisi');
         Route::post('/progress', [PenugasanController::class, 'updateProgress'])->name('penugasan.progress');
         Route::post('/rencana-aksi', [PenugasanController::class, 'kaitkanRencanaAksi'])->name('penugasan.kaitkan-rencana-aksi');
+        Route::get('/bukti-dukung', [PenugasanController::class, 'daftarBuktiDukung'])->name('penugasan.bukti-dukung.index');
+        Route::post('/bukti-dukung', [PenugasanController::class, 'unggahBuktiDukung'])->name('penugasan.bukti-dukung.store');
+        Route::post('/bukti-dukung/link', [PenugasanController::class, 'tambahLinkBuktiDukung'])->name('penugasan.bukti-dukung.link');
+        Route::delete('/bukti-dukung/{bukti}', [PenugasanController::class, 'hapusBuktiDukung'])->name('penugasan.bukti-dukung.destroy');
         Route::post('/lampiran', [PenugasanController::class, 'tambahLampiran'])->name('penugasan.lampiran.store');
         Route::delete('/lampiran/{lampiran}', [PenugasanController::class, 'hapusLampiran'])->name('penugasan.lampiran.destroy');
 

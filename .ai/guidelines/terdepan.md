@@ -20,6 +20,7 @@ These project rules take precedence over the generic package guidelines where th
 - The database is PostgreSQL, including in tests. Model enums as check constraints via `DB::statement` (see existing `knj_penugasan` migrations); change column types with `ALTER COLUMN ... TYPE ... USING`.
 - Application timezone is `Asia/Jayapura` (WIT). Models with dates use `App\Models\Concerns\SerializesDatesWithOffset`, which stores dates in WIT and serializes them as ISO 8601 with offset.
 - Deadlines are date + time; a date without time means 23:59:59 WIT. Normalize input with `NormalisasiDeadline` (Form Requests use the `NormalisasiInputDeadline` concern) and display with `Penugasan::deadlineLabel()` / `Penugasan::formatDeadline()`.
+- Bukti dukung (berkas or link) goes through `BuktiDukungService` and is read via `Penugasan::buktiDukung()`; `eviden()` only returns berkas. Kolektif groups share one `TdFile` across members.
 - Penugasan no longer has prioritas or bobot. `bobot_persen` is only written by the legacy `nilai()` flow until E4 replaces it.
 
 ## Testing
@@ -50,4 +51,4 @@ Every functional requirement is done only when all of these hold:
 
 ## Local Demo Data
 - `php artisan db:seed --class="Modules\Penugasan\Database\Seeders\KinerjaDemoSeeder"` seeds sample SKP scenarios for the synthetic accounts `*.seed.penugasan@test.local` (password `password`). It is idempotent and never runs in production; it does not touch real employee data.
-- `php artisan db:seed --class="Modules\Penugasan\Database\Seeders\PenugasanKinerjaDemoSeeder"` adds E2 penugasan scenarios (tasks prefixed `[Contoh E2]`: deadline with time, rencana aksi links, on-time/late, group, mandiri, extension request, attachments). It runs `KinerjaDemoSeeder` first when needed and is skipped once `[Contoh E2]` tasks exist.
+- `php artisan db:seed --class="Modules\Penugasan\Database\Seeders\PenugasanKinerjaDemoSeeder"` adds E2 penugasan scenarios (tasks prefixed `[Contoh E2]`: deadline with time, rencana aksi links, on-time/late, group, mandiri, extension request, attachments, bukti dukung links and capaian). It runs `KinerjaDemoSeeder` first when needed and is skipped once `[Contoh E2]` tasks exist.

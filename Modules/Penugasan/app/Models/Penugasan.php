@@ -51,6 +51,7 @@ class Penugasan extends Model
         'tanggal_diselesaikan',
         'target_value',
         'satuan',
+        'capaian_kuantitas',
         'progress_persen',
         'realisasi_persen',
         'nilai_awal',
@@ -86,6 +87,7 @@ class Penugasan extends Model
         'ditolak_pada' => 'datetime',
         'deadline_reminder_sent_at' => 'datetime',
         'target_value' => 'decimal:2',
+        'capaian_kuantitas' => 'decimal:2',
         'bobot_persen' => 'decimal:2',
         'progress_persen' => 'decimal:2',
         'realisasi_persen' => 'decimal:2',
@@ -212,6 +214,14 @@ class Penugasan extends Model
             ->using(PenugasanEviden::class)
             ->withPivot('created_by')
             ->withTimestamps();
+    }
+
+    /**
+     * Bukti dukung penugasan, berkas maupun link (PRD E3). eviden() hanya membaca berkas.
+     */
+    public function buktiDukung(): HasMany
+    {
+        return $this->hasMany(PenugasanEviden::class, 'penugasan_id')->oldest();
     }
 
     /**

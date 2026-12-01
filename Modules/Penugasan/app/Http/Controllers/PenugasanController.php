@@ -11,6 +11,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
+use Modules\Penugasan\Http\Requests\BuktiDukung\SubmitPenugasanRequest;
+use Modules\Penugasan\Http\Requests\BuktiDukung\TambahLinkBuktiDukungRequest;
+use Modules\Penugasan\Http\Requests\BuktiDukung\UnggahBuktiDukungRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\AjukanPerpanjanganRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\ApproveMandiriRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\KaitkanRencanaAksiRequest;
@@ -22,16 +25,15 @@ use Modules\Penugasan\Http\Requests\Penugasan\StorePenugasanRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\TerimaPenugasanRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\UpdatePenugasanRequest;
 use Modules\Penugasan\Models\Penugasan;
-use Modules\Penugasan\Models\PenugasanEviden;
 use Modules\Penugasan\Models\PenugasanLampiran;
 use Modules\Penugasan\Models\PerpanjanganWaktu;
 use Modules\Penugasan\Models\Rhk;
 use Modules\Penugasan\Services\AtasanMandiriEligibility;
+use Modules\Penugasan\Services\BuktiDukungService;
 use Modules\Penugasan\Services\EvidenFolderResolver;
 use Modules\Penugasan\Services\LampiranPenugasanService;
 use Modules\Penugasan\Services\PenugasanActionService;
 use Modules\Penugasan\Services\PeriodeKinerja;
-use Modules\TerminalData\Models\TdFile;
 use Modules\TerminalData\Services\FileManagerService;
 
 /**
@@ -358,7 +360,7 @@ class PenugasanController extends Controller
             'pegawai.profile.bidang:id,nama',
             'pemberiTugas:id,nama',
             'validator:id,nama',
-            'eviden',
+            'buktiDukung.file',
             'progress' => fn ($q) => $q->orderByDesc('tanggal'),
             'historyRevisi' => fn ($q) => $q->with('direvisiOleh:id,nama')->orderByDesc('revisi_ke'),
             'perpanjanganWaktu' => fn ($q) => $q->orderByDesc('created_at'),
@@ -414,7 +416,7 @@ class PenugasanController extends Controller
             'updated_at' => optional($penugasan->updated_at)->toIso8601String(),
             'status' => $penugasan->status,
             'progress_persen' => (float) $penugasan->progress_persen,
-            'attached_files_count' => $penugasan->eviden()->count(),
+            'attached_files_count' => $penugasan->buktiDukung()->count(),
             'progress_count' => $penugasan->progress()->count(),
             'history_revisi_count' => $penugasan->historyRevisi()->count(),
             'perpanjangan_waktu_count' => $penugasan->perpanjanganWaktu()->count(),
@@ -493,17 +495,17 @@ class PenugasanController extends Controller
         }
     }
 
-    public function submit(Request $request, string $id)
+    public function submit(SubmitPenugasanRequest $request, string $id)
     {
         try {
             $penugasan = Penugasan::findOrFail($id);
-            $penugasan = $this->actionService->submit($penugasan, $request->user());
+            $penugasan = $this->actionService->submit($penugasan, $request->user(), $request->validated('capaian_kuantitas'));
 
             return response()->json(['success' => true, 'message' => 'Penugasan berhasil diajukan Selesai', 'data' => $penugasan]);
         } catch (AuthorizationException $e) {
             return response()->json(['success' => false, 'message' => $e->getMessage() ?: 'Tidak memiliki izin untuk melakukan aksi ini'], 403);
         } catch (ValidationException $e) {
-            return response()->json(['success' => false, 'message' => collect($e->errors())->flatten()->first()], 422);
+            return response()->json(['success' => false, 'message' => collect($e->errors())->flatten()->first(), 'errors' => $e->errors()], 422);
         }
     }
 
@@ -707,7 +709,7 @@ class PenugasanController extends Controller
 
     public function formUploadBukti(string $id)
     {
-        $tugas = Penugasan::with(['pegawai:id,nama'])->findOrFail($id);
+        $tugas = Penugasan::with(['pegawai:id,nama', 'buktiDukung.file'])->findOrFail($id);
 
         if ($tugas->pegawai_id !== request()->user()->id) {
             abort(403, 'Tidak memiliki akses');
@@ -721,113 +723,54 @@ class PenugasanController extends Controller
     }
 
     /**
-     * Upload bukti pengerjaan (eviden) dan lampirkan ke penugasan lewat pivot knj_penugasan_eviden.
+     * FR-3.1: unggah berkas bukti dukung ke folder Eviden Kinerja pegawai.
      */
-    public function uploadBukti(Request $request, string $id)
+    public function uploadBukti(UnggahBuktiDukungRequest $request, string $id, BuktiDukungService $buktiDukung)
     {
-        $penugasan = Penugasan::findOrFail($id);
-
-        if ($request->user()->id !== $penugasan->pegawai_id) {
-            return response()->json(['success' => false, 'message' => 'Tidak memiliki izin untuk melakukan aksi ini'], 403);
+        try {
+            $bukti = $buktiDukung->unggahBerkas(Penugasan::findOrFail($id), $request->file('file'), $request->user(), $request->boolean('is_internal'));
+        } catch (AuthorizationException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage() ?: 'Tidak memiliki izin untuk melakukan aksi ini'], 403);
         }
-
-        if ($penugasan->mode_grup === Penugasan::MODE_GRUP_KOLEKTIF && ! $penugasan->is_koordinator) {
-            return response()->json(['success' => false, 'message' => 'Hanya koordinator grup yang bisa upload bukti pengerjaan untuk tugas ini'], 403);
-        }
-
-        $validated = $request->validate([
-            'file' => [
-                'required',
-                'file',
-                'max:102400',
-                'mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,jpg,jpeg,png,gif,bmp,svg,webp',
-            ],
-        ], [
-            'file.mimes' => 'File harus berupa dokumen (PDF, Word, Excel, PowerPoint) atau gambar (JPG, PNG, GIF, dll)',
-            'file.max' => 'Ukuran file maksimal 100MB',
-        ]);
-
-        // Folder ditentukan otomatis (Eviden Kinerja > Pegawai > Tahun > Bulan), bukan dipilih
-        // manual — supaya konsisten & tidak terpecah saat pegawai rotasi bidang. Karena folder ini
-        // system-managed dan sudah scoped ke pegawai yang mengunggah, tidak perlu lagi lewat
-        // TdFilePolicy::upload() (yang mengecek kecocokan bidang folder — tidak relevan di sini).
-        $folder = $this->evidenFolderResolver->resolveForPegawai($request->user());
-
-        $uploadedFile = $request->file('file');
-        $originalName = $uploadedFile->getClientOriginalName();
-        $stored = $this->fileManager->store($uploadedFile, 'terminal-data/eviden-kinerja/'.$folder->id);
-
-        $atributFile = [
-            'folder_id' => $folder->id,
-            'bidang_id' => $folder->bidang_id,
-            'sub_bidang_id' => $folder->sub_bidang_id,
-            'name' => pathinfo($originalName, PATHINFO_FILENAME),
-            'original_name' => $originalName,
-            'storage_path' => $stored['path'],
-            'disk' => $stored['disk'],
-            'extension' => $stored['extension'],
-            'mime_type' => $stored['mime_type'],
-            'size' => $stored['size'],
-            'hash' => $stored['hash'],
-            'version' => 1,
-            'is_latest_version' => true,
-            'created_by' => $request->user()->id,
-        ];
-
-        $file = TdFile::create($atributFile);
-        $penugasan->eviden()->attach($file->id, ['created_by' => $request->user()->id]);
-
-        // Penilaian tim (mode_grup kolektif) dinilai satu kesatuan — bukti pengerjaan harus
-        // ikut disinkronkan ke penugasan setiap anggota grup, bukan hanya ke pengunggah, supaya
-        // semua anggota (dan atasan saat membuka detail siapa pun) melihat bukti yang sama. Karena
-        // lewat pivot, cukup tautkan baris TdFile yang SAMA ke anggota lain — tidak perlu lagi
-        // menduplikasi baris TdFile seperti pola attachable sebelumnya.
-        if ($penugasan->mode_grup === Penugasan::MODE_GRUP_KOLEKTIF) {
-            foreach ($penugasan->grupAnggota as $anggota) {
-                $anggota->eviden()->attach($file->id, ['created_by' => $request->user()->id]);
-            }
-        }
-
-        $folder->updateStats();
 
         return response()->json([
             'success' => true,
             'message' => 'Bukti pengerjaan berhasil diupload',
-            'data' => ['id' => $file->id, 'name' => $file->original_name],
+            'data' => ['id' => $bukti->id, 'td_file_id' => $bukti->td_file_id, 'name' => $bukti->labelTampil()],
         ]);
     }
 
     /**
-     * Hapus bukti pengerjaan (eviden). Otorisasi mengikuti aturan yang sama dengan upload
-     * (pemilik tugas, status masih proses/revisi/terlambat) — bukan lewat TdFilePolicy generik,
-     * karena itu tidak mengecek status penugasan.
+     * FR-3.2: tambah bukti dukung berupa link berjudul.
      */
-    public function hapusBukti(Request $request, string $id, string $fileId)
+    public function tambahLinkBukti(TambahLinkBuktiDukungRequest $request, string $id, BuktiDukungService $buktiDukung)
+    {
+        try {
+            $bukti = $buktiDukung->tambahLink(Penugasan::findOrFail($id), $request->validated('url'), $request->validated('judul'), $request->user(), $request->boolean('is_internal'));
+        } catch (AuthorizationException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage() ?: 'Tidak memiliki izin untuk melakukan aksi ini'], 403);
+        }
+
+        return response()->json(['success' => true, 'message' => 'Link bukti dukung ditambahkan', 'data' => $bukti], 201);
+    }
+
+    /**
+     * Hapus bukti dukung (berkas atau link). `{fileId}` boleh id bukti dukung atau id TdFile (rute lama).
+     */
+    public function hapusBukti(Request $request, string $id, string $fileId, BuktiDukungService $buktiDukung)
     {
         $penugasan = Penugasan::findOrFail($id);
+        $bukti = $buktiDukung->temukan($penugasan, $fileId);
+
+        if (! $bukti) {
+            return response()->json(['success' => false, 'message' => 'Bukti dukung tidak ditemukan'], 404);
+        }
 
         try {
-            Gate::forUser($request->user())->authorize('uploadEviden', $penugasan);
+            $buktiDukung->hapus($penugasan, $bukti, $request->user());
         } catch (AuthorizationException $e) {
-            return response()->json(['success' => false, 'message' => 'Tidak memiliki izin untuk melakukan aksi ini'], 403);
+            return response()->json(['success' => false, 'message' => $e->getMessage() ?: 'Tidak memiliki izin untuk melakukan aksi ini'], 403);
         }
-
-        if ($penugasan->mode_grup === Penugasan::MODE_GRUP_KOLEKTIF && ! $penugasan->is_koordinator) {
-            return response()->json(['success' => false, 'message' => 'Hanya koordinator grup yang bisa menghapus bukti pengerjaan untuk tugas ini'], 403);
-        }
-
-        $file = $penugasan->eviden()->where('td_files.id', $fileId)->first();
-
-        if (! $file) {
-            return response()->json(['success' => false, 'message' => 'File tidak ditemukan'], 404);
-        }
-
-        // Eviden diperlakukan sebagai satu kesatuan milik tugas (termasuk seluruh anggota grup
-        // kolektif yang ikut ditautkan lewat pivot saat upload) — hapus berarti melepas tautan
-        // dari SEMUA penugasan yang mereferensikannya sekaligus, baru file fisik & baris TdFile-nya.
-        // Tidak ada entity lain yang memakai pivot ini, jadi baris pivot pasti habis setelah ini.
-        PenugasanEviden::where('td_file_id', $file->id)->delete();
-        $file->delete();
 
         return response()->json(['success' => true, 'message' => 'Bukti pengerjaan berhasil dihapus']);
     }

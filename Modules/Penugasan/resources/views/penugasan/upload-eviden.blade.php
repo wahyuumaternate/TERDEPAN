@@ -2,13 +2,13 @@
 
 @section('main')
     <div class="pagetitle">
-        <h1>Upload Bukti Pengerjaan</h1>
+        <h1>Bukti Dukung</h1>
         <nav>
             <ol class="breadcrumb">
                 <li class="breadcrumb-item"><a href="{{ route('dashboard') }}">Dashboard</a></li>
                 <li class="breadcrumb-item"><a href="{{ route('penugasan.show', $tugas->id) }}">{{ Str::limit($tugas->nama_tugas, 40) }}</a>
                 </li>
-                <li class="breadcrumb-item active">Upload Bukti</li>
+                <li class="breadcrumb-item active">Bukti Dukung</li>
             </ol>
         </nav>
     </div>
@@ -21,28 +21,34 @@
                         <h5 class="mb-0"><i class="bi bi-cloud-upload me-2"></i>{{ $tugas->nama_tugas }}</h5>
                     </div>
                     <div class="card-body p-4">
-                        @if ($tugas->eviden->isNotEmpty())
-                            <div class="card bg-light mb-4">
+                        @if ($tugas->buktiDukung->isNotEmpty())
+                            <div class="card bg-body-tertiary mb-4">
                                 <div class="card-header bg-transparent">
-                                    <h6 class="mb-0"><i class="bi bi-paperclip me-2"></i>File yang Sudah Diupload
-                                        ({{ $tugas->eviden->count() }})</h6>
+                                    <h6 class="mb-0"><i class="bi bi-paperclip me-2"></i>Bukti Dukung Terlampir
+                                        ({{ $tugas->buktiDukung->count() }})</h6>
                                 </div>
                                 <div class="card-body">
                                     <div class="list-group list-group-flush">
-                                        @foreach ($tugas->eviden as $file)
-                                            <div
-                                                class="list-group-item border-0 px-0 d-flex justify-content-between align-items-center">
-                                                <span><i class="bi bi-file-earmark-text text-danger me-2"></i>{{ $file->original_name }}</span>
-                                                <div class="d-flex gap-1">
-                                                    <button type="button" class="btn btn-sm btn-outline-primary" title="Preview"
-                                                        onclick="bukaPreviewEviden({{ Js::from($file->original_name) }}, {{ Js::from(route('terminaldata.filesData.serve', $file->id)) }}, {{ Js::from(route('terminaldata.filesData.download', $file->id)) }}, {{ $file->isImage() ? 'true' : 'false' }}, {{ $file->isPdf() ? 'true' : 'false' }})">
-                                                        <i class="bi bi-eye"></i>
-                                                    </button>
-                                                    <a href="{{ route('terminaldata.filesData.download', $file->id) }}"
-                                                        class="btn btn-sm btn-outline-secondary" title="Download"><i
-                                                            class="bi bi-download"></i></a>
+                                        @foreach ($tugas->buktiDukung as $bukti)
+                                            <div class="list-group-item bg-transparent border-0 px-0 d-flex justify-content-between align-items-center gap-2">
+                                                <span class="text-truncate">
+                                                    <i class="bi {{ $bukti->isLink() ? 'bi-link-45deg text-primary' : 'bi-file-earmark-text text-danger' }} me-2"></i>{{ $bukti->labelTampil() }}
+                                                    @if ($bukti->is_internal)
+                                                        <span class="badge bg-secondary-subtle text-secondary-emphasis ms-1">Internal</span>
+                                                    @endif
+                                                </span>
+                                                <div class="d-flex gap-1 flex-shrink-0">
+                                                    @if ($bukti->isLink())
+                                                        <a href="{{ $bukti->url }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary" title="Buka link"><i class="bi bi-box-arrow-up-right"></i></a>
+                                                    @elseif ($bukti->file)
+                                                        <button type="button" class="btn btn-sm btn-outline-primary" title="Preview"
+                                                            onclick="bukaPreviewEviden({{ Js::from($bukti->file->original_name) }}, {{ Js::from(route('terminaldata.filesData.serve', $bukti->file->id)) }}, {{ Js::from(route('terminaldata.filesData.download', $bukti->file->id)) }}, {{ $bukti->file->isImage() ? 'true' : 'false' }}, {{ $bukti->file->isPdf() ? 'true' : 'false' }})">
+                                                            <i class="bi bi-eye"></i>
+                                                        </button>
+                                                        <a href="{{ route('terminaldata.filesData.download', $bukti->file->id) }}" class="btn btn-sm btn-outline-secondary" title="Download"><i class="bi bi-download"></i></a>
+                                                    @endif
                                                     <button type="button" class="btn btn-sm btn-outline-danger" title="Hapus"
-                                                        onclick="hapusBukti({{ Js::from($file->id) }}, {{ Js::from($file->original_name) }})">
+                                                        onclick="hapusBukti({{ Js::from($bukti->id) }}, {{ Js::from($bukti->labelTampil()) }})">
                                                         <i class="bi bi-trash"></i>
                                                     </button>
                                                 </div>
@@ -53,6 +59,16 @@
                             </div>
                         @endif
 
+                        <ul class="nav nav-tabs mb-3" role="tablist">
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabBerkas" type="button" role="tab"><i class="bi bi-cloud-upload me-1"></i>Unggah berkas</button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabLink" type="button" role="tab"><i class="bi bi-link-45deg me-1"></i>Tambah link</button>
+                            </li>
+                        </ul>
+                        <div class="tab-content">
+                        <div class="tab-pane fade show active" id="tabBerkas" role="tabpanel">
                         <form id="uploadForm">
                             <div class="alert alert-light border small mb-3">
                                 <i class="bi bi-info-circle me-1"></i>File akan otomatis tersimpan rapi di folder
@@ -66,6 +82,11 @@
                                 <small class="text-muted">Maks. 100MB — PDF, Word, Excel, PowerPoint, atau gambar</small>
                             </div>
 
+                            <div class="form-check mb-3">
+                                <input class="form-check-input" type="checkbox" id="internalBerkas">
+                                <label class="form-check-label small" for="internalBerkas">Internal — tidak ditampilkan di link bukti dukung yang dibagikan</label>
+                            </div>
+
                             <div class="d-flex justify-content-between">
                                 <a href="{{ route('penugasan.show', $tugas->id) }}" class="btn btn-outline-secondary">
                                     <i class="bi bi-arrow-left me-1"></i>Kembali
@@ -75,6 +96,33 @@
                                 </button>
                             </div>
                         </form>
+                        </div>
+                        <div class="tab-pane fade" id="tabLink" role="tabpanel">
+                            <form id="linkForm">
+                                <div class="alert alert-light border small mb-3">
+                                    <i class="bi bi-info-circle me-1"></i>Gunakan link untuk bukti yang sudah tersimpan di tempat lain, misalnya Google Drive. Pastikan link dapat dibuka atasan.
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label" for="judulLink">Judul <span class="text-danger">*</span></label>
+                                    <input type="text" class="form-control" id="judulLink" maxlength="255" required placeholder="Mis. Foto kegiatan rapat koordinasi">
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label" for="urlLink">Alamat link <span class="text-danger">*</span></label>
+                                    <input type="url" class="form-control" id="urlLink" maxlength="2048" required placeholder="https://...">
+                                </div>
+                                <div class="form-check mb-3">
+                                    <input class="form-check-input" type="checkbox" id="internalLink">
+                                    <label class="form-check-label small" for="internalLink">Internal — tidak ditampilkan di link bukti dukung yang dibagikan</label>
+                                </div>
+                                <div class="d-flex justify-content-between">
+                                    <a href="{{ route('penugasan.show', $tugas->id) }}" class="btn btn-outline-secondary">
+                                        <i class="bi bi-arrow-left me-1"></i>Kembali
+                                    </a>
+                                    <button type="submit" class="btn btn-primary" id="btnLink"><i class="bi bi-link-45deg me-1"></i>Tambah Link</button>
+                                </div>
+                            </form>
+                        </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -127,7 +175,7 @@
 
         function hapusBukti(fileId, nama) {
             Swal.fire({
-                title: 'Hapus Bukti Pengerjaan?',
+                title: 'Hapus Bukti Dukung?',
                 text: `"${nama}" akan dihapus permanen.`,
                 icon: 'warning',
                 showCancelButton: true,
@@ -175,6 +223,7 @@
 
             const formData = new FormData();
             formData.append('file', file);
+            formData.append('is_internal', document.getElementById('internalBerkas').checked ? '1' : '0');
 
             const btn = document.getElementById('btnUpload');
             btn.disabled = true;
@@ -208,6 +257,40 @@
                     Swal.fire('Gagal', 'Terjadi kesalahan saat mengupload', 'error');
                     btn.disabled = false;
                     btn.innerHTML = '<i class="bi bi-cloud-upload me-1"></i>Upload';
+                });
+        });
+
+        document.getElementById('linkForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const btn = document.getElementById('btnLink');
+            btn.disabled = true;
+
+            fetch("{{ route('penugasan.bukti-link', $tugas->id) }}", {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRF-TOKEN': csrfToken,
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        judul: document.getElementById('judulLink').value,
+                        url: document.getElementById('urlLink').value,
+                        is_internal: document.getElementById('internalLink').checked,
+                    })
+                })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.success) {
+                        Swal.fire({ icon: 'success', title: 'Berhasil!', text: data.message, timer: 1500, showConfirmButton: false })
+                            .then(() => window.location.reload());
+                    } else {
+                        Swal.fire('Gagal', data.message || 'Terjadi kesalahan', 'error');
+                        btn.disabled = false;
+                    }
+                })
+                .catch(() => {
+                    Swal.fire('Gagal', 'Terjadi kesalahan saat menyimpan link', 'error');
+                    btn.disabled = false;
                 });
         });
     </script>

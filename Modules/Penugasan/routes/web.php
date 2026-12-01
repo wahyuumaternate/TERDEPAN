@@ -96,6 +96,7 @@ Route::middleware(['auth', 'must_change_password'])->prefix('penugasan')->name('
     Route::get('/{id}/upload-bukti', [PenugasanController::class, 'formUploadBukti'])->name('form-upload-bukti');
     Route::post('/{id}/upload-bukti', [PenugasanController::class, 'uploadBukti'])->name('upload-bukti');
     Route::delete('/{id}/upload-bukti/{fileId}', [PenugasanController::class, 'hapusBukti'])->name('hapus-bukti');
+    Route::post('/{id}/bukti-link', [PenugasanController::class, 'tambahLinkBukti'])->name('bukti-link');
     Route::post('/{id}/update-progress', [PenugasanController::class, 'updateProgress'])->name('update-progress');
 
     // E2 — kaitan rencana aksi (FR-2.6) dan lampiran referensi (FR-2.10)

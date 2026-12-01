@@ -8,6 +8,9 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use Modules\Penugasan\Http\Requests\BuktiDukung\SubmitPenugasanRequest;
+use Modules\Penugasan\Http\Requests\BuktiDukung\TambahLinkBuktiDukungRequest;
+use Modules\Penugasan\Http\Requests\BuktiDukung\UnggahBuktiDukungRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\AjukanPerpanjanganRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\ApproveMandiriRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\KaitkanRencanaAksiRequest;
@@ -19,7 +22,9 @@ use Modules\Penugasan\Http\Requests\Penugasan\StorePenugasanRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\TerimaPenugasanRequest;
 use Modules\Penugasan\Http\Requests\Penugasan\UpdatePenugasanRequest;
 use Modules\Penugasan\Models\Penugasan;
+use Modules\Penugasan\Models\PenugasanEviden;
 use Modules\Penugasan\Services\AtasanMandiriEligibility;
+use Modules\Penugasan\Services\BuktiDukungService;
 use Modules\Penugasan\Services\LampiranPenugasanService;
 use Modules\Penugasan\Services\PenugasanActionService;
 use Modules\Penugasan\Services\PeriodeKinerja;
@@ -195,13 +200,15 @@ use Modules\Penugasan\Services\PeriodeKinerja;
  *     path="/penugasan/{id}/submit",
  *     security={{"bearerAuth":{}}},
  *     tags={"Penugasan"},
- *     summary="Pegawai mengajukan Selesai (proses/revisi/terlambat -> selesai)",
+ *     summary="Pegawai mengajukan Selesai (proses/revisi/terlambat -> selesai). Wajib minimal satu bukti dukung (berkas atau link); capaian_kuantitas wajib bila tugas punya target_value. ketepatan_waktu dihitung saat ini",
  *
  *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string")),
  *
+ *     @OA\RequestBody(required=false, @OA\JsonContent(@OA\Property(property="capaian_kuantitas", type="number", example=3, description="Wajib bila tugas punya target"))),
+ *
  *     @OA\Response(response=200, description="OK"),
  *     @OA\Response(response=403, description="Tidak memiliki izin"),
- *     @OA\Response(response=422, description="Status tidak sesuai atau belum ada bukti pengerjaan")
+ *     @OA\Response(response=422, description="Status tidak sesuai, belum ada bukti dukung, atau capaian belum diisi")
  * )
  *
  * @OA\Post(
@@ -303,6 +310,73 @@ use Modules\Penugasan\Services\PeriodeKinerja;
  *
  *     @OA\Response(response=200, description="OK"),
  *     @OA\Response(response=403, description="Tidak memiliki izin")
+ * )
+ *
+ * @OA\Get(
+ *     path="/penugasan/{id}/bukti-dukung",
+ *     security={{"bearerAuth":{}}},
+ *     tags={"Penugasan"},
+ *     summary="Daftar bukti dukung tugas (berkas dan link). Berkas menyertakan download_url",
+ *
+ *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string")),
+ *
+ *     @OA\Response(response=200, description="OK"),
+ *     @OA\Response(response=403, description="Tidak memiliki akses")
+ * )
+ *
+ * @OA\Post(
+ *     path="/penugasan/{id}/bukti-dukung",
+ *     security={{"bearerAuth":{}}},
+ *     tags={"Penugasan"},
+ *     summary="Unggah berkas bukti dukung (multipart, maks. 100MB, dokumen/gambar). Grup kolektif: hanya koordinator, berlaku untuk semua anggota",
+ *
+ *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string")),
+ *
+ *     @OA\RequestBody(required=true, @OA\MediaType(mediaType="multipart/form-data", @OA\Schema(
+ *         required={"file"},
+ *
+ *         @OA\Property(property="file", type="string", format="binary"),
+ *         @OA\Property(property="is_internal", type="boolean", description="Tidak ditampilkan di link bukti dukung publik")
+ *     ))),
+ *
+ *     @OA\Response(response=201, description="Created"),
+ *     @OA\Response(response=403, description="Bukan pemilik/koordinator atau status tidak mengizinkan"),
+ *     @OA\Response(response=422, description="Berkas tidak valid")
+ * )
+ *
+ * @OA\Post(
+ *     path="/penugasan/{id}/bukti-dukung/link",
+ *     security={{"bearerAuth":{}}},
+ *     tags={"Penugasan"},
+ *     summary="Tambah bukti dukung berupa link (http/https) dengan judul",
+ *
+ *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string")),
+ *
+ *     @OA\RequestBody(required=true, @OA\JsonContent(
+ *         required={"url","judul"},
+ *
+ *         @OA\Property(property="url", type="string", example="https://drive.google.com/..."),
+ *         @OA\Property(property="judul", type="string", example="Foto kegiatan rapat"),
+ *         @OA\Property(property="is_internal", type="boolean")
+ *     )),
+ *
+ *     @OA\Response(response=201, description="Created"),
+ *     @OA\Response(response=403, description="Tidak memiliki izin"),
+ *     @OA\Response(response=422, description="Validasi gagal")
+ * )
+ *
+ * @OA\Delete(
+ *     path="/penugasan/{id}/bukti-dukung/{bukti}",
+ *     security={{"bearerAuth":{}}},
+ *     tags={"Penugasan"},
+ *     summary="Hapus bukti dukung (berkas atau link) selama tugas belum Selesai",
+ *
+ *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string")),
+ *     @OA\Parameter(name="bukti", in="path", required=true, @OA\Schema(type="string")),
+ *
+ *     @OA\Response(response=200, description="OK"),
+ *     @OA\Response(response=403, description="Tidak memiliki izin"),
+ *     @OA\Response(response=404, description="Bukti dukung tidak ditemukan")
  * )
  *
  * @OA\Post(
@@ -525,7 +599,7 @@ class PenugasanController extends Controller
         try {
             $penugasan = Penugasan::with([
                 'pegawai:id,nama', 'pemberiTugas:id,nama', 'validator:id,nama',
-                'eviden', 'progress' => fn ($q) => $q->orderByDesc('tanggal'),
+                'eviden', 'buktiDukung.file:id,original_name,extension,size', 'progress' => fn ($q) => $q->orderByDesc('tanggal'),
                 'historyRevisi' => fn ($q) => $q->orderByDesc('revisi_ke'),
                 'perpanjanganWaktu' => fn ($q) => $q->orderByDesc('created_at'),
                 'rencanaAksi.rhk:id,skp_id,urutan,jenis,teks_rhk', 'lampiran',
@@ -636,11 +710,11 @@ class PenugasanController extends Controller
         }
     }
 
-    public function submit(Request $request, string $id)
+    public function submit(SubmitPenugasanRequest $request, string $id)
     {
         try {
             $penugasan = Penugasan::findOrFail($id);
-            $penugasan = $this->actionService->submit($penugasan, $request->user());
+            $penugasan = $this->actionService->submit($penugasan, $request->user(), $request->validated('capaian_kuantitas'));
 
             return response()->json(['status' => true, 'message' => 'Penugasan berhasil diajukan Selesai', 'data' => $penugasan]);
         } catch (ModelNotFoundException $e) {
@@ -648,7 +722,7 @@ class PenugasanController extends Controller
         } catch (AuthorizationException $e) {
             return response()->json(['status' => false, 'message' => $e->getMessage() ?: 'Tidak memiliki izin untuk melakukan aksi ini', 'data' => null], 403);
         } catch (ValidationException $e) {
-            return response()->json(['status' => false, 'message' => collect($e->errors())->flatten()->first(), 'data' => null], 422);
+            return response()->json(['status' => false, 'message' => collect($e->errors())->flatten()->first(), 'data' => $e->errors()], 422);
         }
     }
 
@@ -869,6 +943,75 @@ class PenugasanController extends Controller
             return response()->json(['status' => false, 'message' => 'Lampiran tidak ditemukan', 'data' => null], 404);
         } catch (AuthorizationException $e) {
             return response()->json(['status' => false, 'message' => 'Tidak memiliki izin untuk melakukan aksi ini', 'data' => null], 403);
+        }
+    }
+
+    public function daftarBuktiDukung(Request $request, string $id)
+    {
+        try {
+            $penugasan = Penugasan::with('buktiDukung.file:id,original_name,extension,size')->findOrFail($id);
+            $this->authorize('view', $penugasan);
+        } catch (ModelNotFoundException $e) {
+            return response()->json(['status' => false, 'message' => 'Penugasan tidak ditemukan', 'data' => null], 404);
+        } catch (AuthorizationException $e) {
+            return response()->json(['status' => false, 'message' => 'Tidak memiliki akses ke penugasan ini', 'data' => null], 403);
+        }
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Daftar bukti dukung',
+            'data' => $penugasan->buktiDukung->map(fn (PenugasanEviden $bukti): array => [
+                'id' => $bukti->id,
+                'jenis' => $bukti->jenis,
+                'judul' => $bukti->labelTampil(),
+                'url' => $bukti->isLink() ? $bukti->url : route('terminaldata.filesData.download', $bukti->td_file_id),
+                'td_file_id' => $bukti->td_file_id,
+                'extension' => $bukti->file?->extension,
+                'size' => $bukti->file?->size,
+                'is_internal' => $bukti->is_internal,
+                'created_at' => $bukti->created_at,
+            ])->values(),
+        ]);
+    }
+
+    public function unggahBuktiDukung(UnggahBuktiDukungRequest $request, string $id, BuktiDukungService $buktiDukung)
+    {
+        try {
+            $bukti = $buktiDukung->unggahBerkas(Penugasan::findOrFail($id), $request->file('file'), $request->user(), $request->boolean('is_internal'));
+
+            return response()->json(['status' => true, 'message' => 'Bukti dukung berhasil diunggah', 'data' => $bukti->load('file:id,original_name,extension,size')], 201);
+        } catch (ModelNotFoundException $e) {
+            return response()->json(['status' => false, 'message' => 'Penugasan tidak ditemukan', 'data' => null], 404);
+        } catch (AuthorizationException $e) {
+            return response()->json(['status' => false, 'message' => $e->getMessage() ?: 'Tidak memiliki izin untuk melakukan aksi ini', 'data' => null], 403);
+        }
+    }
+
+    public function tambahLinkBuktiDukung(TambahLinkBuktiDukungRequest $request, string $id, BuktiDukungService $buktiDukung)
+    {
+        try {
+            $bukti = $buktiDukung->tambahLink(Penugasan::findOrFail($id), $request->validated('url'), $request->validated('judul'), $request->user(), $request->boolean('is_internal'));
+
+            return response()->json(['status' => true, 'message' => 'Link bukti dukung ditambahkan', 'data' => $bukti], 201);
+        } catch (ModelNotFoundException $e) {
+            return response()->json(['status' => false, 'message' => 'Penugasan tidak ditemukan', 'data' => null], 404);
+        } catch (AuthorizationException $e) {
+            return response()->json(['status' => false, 'message' => $e->getMessage() ?: 'Tidak memiliki izin untuk melakukan aksi ini', 'data' => null], 403);
+        }
+    }
+
+    public function hapusBuktiDukung(Request $request, string $id, string $buktiId, BuktiDukungService $buktiDukung)
+    {
+        try {
+            $penugasan = Penugasan::findOrFail($id);
+            $bukti = $penugasan->buktiDukung()->findOrFail($buktiId);
+            $buktiDukung->hapus($penugasan, $bukti, $request->user());
+
+            return response()->json(['status' => true, 'message' => 'Bukti dukung dihapus', 'data' => null]);
+        } catch (ModelNotFoundException $e) {
+            return response()->json(['status' => false, 'message' => 'Bukti dukung tidak ditemukan', 'data' => null], 404);
+        } catch (AuthorizationException $e) {
+            return response()->json(['status' => false, 'message' => $e->getMessage() ?: 'Tidak memiliki izin untuk melakukan aksi ini', 'data' => null], 403);
         }
     }
 }

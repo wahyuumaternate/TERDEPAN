@@ -59,8 +59,13 @@ class PenugasanKinerjaDemoSeederTest extends TestCase
         $this->assertSame(1, PerpanjanganWaktu::where('status', 'menunggu')->count());
         $this->assertTrue(Penugasan::where('pegawai_id', $this->user('jafung.ekonomi')->id)->whereHas('lampiran')->exists());
 
+        $this->assertSame(0, Penugasan::where('status', 'selesai')->whereDoesntHave('buktiDukung')->count());
+        $this->assertTrue(Penugasan::whereNotNull('capaian_kuantitas')->exists());
+        $jumlahBukti = \Modules\Penugasan\Models\PenugasanEviden::count();
+
         $this->seed(PenugasanKinerjaDemoSeeder::class);
         $this->assertSame($jumlah, Penugasan::count());
+        $this->assertSame($jumlahBukti, \Modules\Penugasan\Models\PenugasanEviden::count());
     }
 
     public function test_akun_contoh_bisa_membuka_tugas_saya_dan_detail(): void

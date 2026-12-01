@@ -48,6 +48,7 @@ class KetepatanWaktuTest extends TestCase
             'pegawai_id' => $this->pegawai->id,
             'pemberi_tugas_id' => $this->atasan->id,
             'jenis' => Penugasan::JENIS_TAMBAHAN,
+            'target_value' => null,
             'tanggal_mulai' => '2027-03-01',
             'tanggal_selesai' => Carbon::parse($deadline, 'Asia/Jayapura'),
             'deadline_terbaru' => Carbon::parse($deadline, 'Asia/Jayapura'),

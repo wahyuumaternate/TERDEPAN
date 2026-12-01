@@ -4,6 +4,7 @@ namespace Modules\Penugasan\Services;
 
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
+use Modules\Penugasan\Models\PenugasanEviden;
 use Modules\TerminalData\Models\TdFile;
 
 /**
@@ -31,6 +32,23 @@ class EvidenKinerjaReportService
                     ->whereMonth('knj_penugasan_eviden.created_at', $bulan);
             })
             ->with(['penugasan' => fn ($q) => $q->where('pegawai_id', $pegawai->id)])
+            ->latest()
+            ->get();
+    }
+
+    /**
+     * Bukti dukung berupa link (PRD FR-3.2) milik penugasan pegawai dalam satu bulan.
+     *
+     * @return Collection<int, PenugasanEviden>
+     */
+    public function linkBulan(User $pegawai, int $tahun, int $bulan): Collection
+    {
+        return PenugasanEviden::query()
+            ->where('jenis', PenugasanEviden::JENIS_LINK)
+            ->whereYear('created_at', $tahun)
+            ->whereMonth('created_at', $bulan)
+            ->whereHas('penugasan', fn ($query) => $query->where('pegawai_id', $pegawai->id))
+            ->with('penugasan:id,nama_tugas')
             ->latest()
             ->get();
     }
