@@ -10,7 +10,9 @@ use Modules\Penugasan\Console\Commands\KirimReminderDeadlinePenugasan;
 use Modules\Penugasan\Console\Commands\PurgeTugasDitolak;
 use Modules\Penugasan\Console\Commands\TandaiTugasTerlambat;
 use Modules\Penugasan\Models\Penugasan;
+use Modules\Penugasan\Models\Skp;
 use Modules\Penugasan\Policies\PenugasanPolicy;
+use Modules\Penugasan\Policies\SkpPolicy;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -43,6 +45,7 @@ class PenugasanServiceProvider extends ServiceProvider
     protected function registerPolicies(): void
     {
         Gate::policy(Penugasan::class, PenugasanPolicy::class);
+        Gate::policy(Skp::class, SkpPolicy::class);
     }
 
     /**

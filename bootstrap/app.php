@@ -5,6 +5,9 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -22,6 +25,12 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             \App\Http\Middleware\ApplyRememberMeSessionLifetime::class,
         ]);
+
+        // Teks RHK disalin persis dari e-Kinerja BKN dan akan disalin kembali ke sana.
+        $middleware->trimStrings(except: [
+            'teks_rhk',
+            'rhk_atasan_diintervensi',
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         $exceptions->render(function (AuthenticationException $e, Request $request) {
@@ -31,6 +40,40 @@ return Application::configure(basePath: dirname(__DIR__))
                     'message' => 'Unauthenticated.',
                     'data' => null,
                 ], 401);
+            }
+        });
+
+        // Envelope {status, message, data} untuk API kinerja (plan docs/plan/prd-kinerja/09 §1).
+        // Sengaja dibatasi ke api/v1/kinerja/* agar respons endpoint API lama tidak berubah.
+        $isApiKinerja = fn (Request $request): bool => $request->is('api/v1/kinerja/*');
+
+        $exceptions->render(function (ValidationException $e, Request $request) use ($isApiKinerja) {
+            if ($isApiKinerja($request)) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Validasi gagal',
+                    'data' => $e->errors(),
+                ], 422);
+            }
+        });
+
+        $exceptions->render(function (AccessDeniedHttpException $e, Request $request) use ($isApiKinerja) {
+            if ($isApiKinerja($request)) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Tidak memiliki hak akses',
+                    'data' => null,
+                ], 403);
+            }
+        });
+
+        $exceptions->render(function (NotFoundHttpException $e, Request $request) use ($isApiKinerja) {
+            if ($isApiKinerja($request)) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Data tidak ditemukan',
+                    'data' => null,
+                ], 404);
             }
         });
     })->create();

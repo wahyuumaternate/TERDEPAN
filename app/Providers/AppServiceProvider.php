@@ -15,6 +15,9 @@ use Illuminate\Support\ServiceProvider;
 use Modules\Penugasan\Models\HistoriRevisi;
 use Modules\Penugasan\Models\Penugasan;
 use Modules\Penugasan\Models\Progress;
+use Modules\Penugasan\Models\RencanaAksi;
+use Modules\Penugasan\Models\Rhk;
+use Modules\Penugasan\Models\Skp;
 use Modules\TerminalData\Models\TdFile;
 use Modules\TerminalData\Models\TdFolder;
 use Modules\TerminalData\Policies\TdFilePolicy;
@@ -49,6 +52,9 @@ class AppServiceProvider extends ServiceProvider
             'penugasan' => Penugasan::class,
             'penugasan_progress' => Progress::class,
             'penugasan_histori_revisi' => HistoriRevisi::class,
+            'kinerja_skp' => Skp::class,
+            'kinerja_rhk' => Rhk::class,
+            'kinerja_rencana_aksi' => RencanaAksi::class,
             'td_folder' => TdFolder::class,
             'td_file' => TdFile::class,
         ]);

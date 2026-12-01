@@ -1,6 +1,9 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Modules\Penugasan\Http\Controllers\Api\Kinerja\RencanaAksiController as KinerjaRencanaAksiController;
+use Modules\Penugasan\Http\Controllers\Api\Kinerja\RhkController as KinerjaRhkController;
+use Modules\Penugasan\Http\Controllers\Api\Kinerja\SkpController as KinerjaSkpController;
 use Modules\Penugasan\Http\Controllers\Api\PenugasanController;
 
 Route::middleware(['auth:sanctum'])->prefix('v1')->group(function () {
@@ -26,4 +29,33 @@ Route::middleware(['auth:sanctum'])->prefix('v1')->group(function () {
         Route::post('/perpanjangan-waktu/{perpanjanganId}/setujui', [PenugasanController::class, 'setujuiPerpanjangan'])->name('penugasan.perpanjangan-waktu.setujui');
         Route::post('/perpanjangan-waktu/{perpanjanganId}/tolak', [PenugasanController::class, 'tolakPerpanjangan'])->name('penugasan.perpanjangan-waktu.tolak');
     });
+});
+
+/*
+| API Pengelolaan Kinerja (PRD docs/05-prd_pengembangan_kinerja.md). Nama rute berawalan
+| "api.kinerja." agar tidak bentrok dengan rute web "kinerja.*". Error di bawah prefix ini
+| diubah ke envelope {status, message, data} oleh bootstrap/app.php.
+*/
+Route::middleware(['auth:sanctum'])->prefix('v1/kinerja')->name('api.kinerja.')->group(function () {
+    // E1 — SKP, RHK, rencana aksi
+    Route::get('skp', [KinerjaSkpController::class, 'index'])->name('skp.index');
+    Route::post('skp', [KinerjaSkpController::class, 'store'])->name('skp.store');
+    Route::get('skp/{skp}', [KinerjaSkpController::class, 'show'])->name('skp.show');
+    Route::put('skp/{skp}', [KinerjaSkpController::class, 'update'])->name('skp.update');
+    Route::put('skp/{skp}/ekspektasi-perilaku', [KinerjaSkpController::class, 'simpanEkspektasi'])->name('skp.ekspektasi-perilaku');
+    Route::post('skp/{skp}/versi-baru', [KinerjaSkpController::class, 'versiBaru'])->name('skp.versi-baru');
+    Route::post('skp/{skp}/periksa', [KinerjaSkpController::class, 'periksa'])->name('skp.periksa');
+    Route::post('skp/{skp}/rhk', [KinerjaRhkController::class, 'store'])->name('rhk.store');
+    Route::post('skp/{skp}/rencana-aksi/salin', [KinerjaRencanaAksiController::class, 'salin'])->name('rencana-aksi.salin');
+    Route::get('skp-bawahan', [KinerjaSkpController::class, 'bawahan'])->name('skp-bawahan.index');
+
+    Route::put('rhk/{rhk}', [KinerjaRhkController::class, 'update'])->name('rhk.update');
+    Route::delete('rhk/{rhk}', [KinerjaRhkController::class, 'destroy'])->name('rhk.destroy');
+    Route::post('rhk/{rhk}/pindah/{arah}', [KinerjaRhkController::class, 'pindah'])->whereIn('arah', ['naik', 'turun'])->name('rhk.pindah');
+    Route::post('rhk/{rhk}/rencana-aksi', [KinerjaRencanaAksiController::class, 'store'])->name('rencana-aksi.store');
+
+    Route::put('rencana-aksi/{rencanaAksi}', [KinerjaRencanaAksiController::class, 'update'])->name('rencana-aksi.update');
+    Route::delete('rencana-aksi/{rencanaAksi}', [KinerjaRencanaAksiController::class, 'destroy'])->name('rencana-aksi.destroy');
+
+    Route::get('pegawai/{pegawai}/rencana-aksi', [KinerjaRencanaAksiController::class, 'untukPegawai'])->name('pegawai.rencana-aksi');
 });

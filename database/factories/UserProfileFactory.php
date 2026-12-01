@@ -52,6 +52,16 @@ class UserProfileFactory extends Factory
         ]);
     }
 
+    /**
+     * Jabatan berdasarkan kode master_jabatan (ADMIN, KABAN, SEKBAN, KABID, KASUBAG, JAFUNG, PELAKSANA, GATEK).
+     */
+    public function berjabatan(string $kode, ?string $nama = null, int $level = 5): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'jabatan_id' => fn (): int => $this->jabatan($kode, $nama ?? $kode, $level)->id,
+        ]);
+    }
+
     public function atasan(User $atasan): static
     {
         return $this->state(fn (array $attributes): array => [

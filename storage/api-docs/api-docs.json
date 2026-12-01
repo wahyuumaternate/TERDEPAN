@@ -15,6 +15,771 @@
         }
     ],
     "paths": {
+        "/kinerja/rhk/{rhk}/rencana-aksi": {
+            "post": {
+                "tags": [
+                    "Kinerja - SKP"
+                ],
+                "summary": "Tambah rencana aksi bulanan. Bulan berjalan hanya bisa diisi sampai tanggal 5 pukul 23.59 WIT.",
+                "operationId": "9010c8b7af423f7f7b0f9ec6e0c78f84",
+                "parameters": [
+                    {
+                        "name": "rhk",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "bulan",
+                                    "uraian"
+                                ],
+                                "properties": {
+                                    "bulan": {
+                                        "type": "integer",
+                                        "example": 3
+                                    },
+                                    "uraian": {
+                                        "type": "string"
+                                    },
+                                    "target_kuantitas": {
+                                        "type": "number",
+                                        "example": 3,
+                                        "nullable": true
+                                    },
+                                    "satuan": {
+                                        "description": "Wajib bila ada target_kuantitas",
+                                        "type": "string",
+                                        "example": "laporan",
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Dibuat"
+                    },
+                    "422": {
+                        "description": "Validasi gagal / lewat batas pengisian"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/kinerja/rencana-aksi/{rencanaAksi}": {
+            "put": {
+                "tags": [
+                    "Kinerja - SKP"
+                ],
+                "summary": "Ubah rencana aksi (bulan tidak dapat diubah)",
+                "operationId": "e4878bf275ed59fb9f90cd7bfe4ceb97",
+                "parameters": [
+                    {
+                        "name": "rencanaAksi",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Kinerja - SKP"
+                ],
+                "summary": "Hapus rencana aksi",
+                "operationId": "6c1675a19b5249dbbfe1c742b01b24e5",
+                "parameters": [
+                    {
+                        "name": "rencanaAksi",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/kinerja/skp/{skp}/rencana-aksi/salin": {
+            "post": {
+                "tags": [
+                    "Kinerja - SKP"
+                ],
+                "summary": "Salin rencana aksi bulan sebelumnya ke bulan tujuan, untuk RHK yang belum punya rencana aksi di bulan tujuan",
+                "operationId": "d6fbfc49d0400b3758f0b45c8da06818",
+                "parameters": [
+                    {
+                        "name": "skp",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "bulan"
+                                ],
+                                "properties": {
+                                    "bulan": {
+                                        "type": "integer",
+                                        "example": 3
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Rencana aksi yang baru dibuat"
+                    },
+                    "422": {
+                        "description": "Januari / lewat batas pengisian"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/kinerja/pegawai/{pegawai}/rencana-aksi": {
+            "get": {
+                "tags": [
+                    "Kinerja - SKP"
+                ],
+                "summary": "Rencana aksi penerima tugas pada bulan tertentu (dari SKP aktif yang sudah sesuai e-Kinerja), untuk form penugasan",
+                "operationId": "bcd73b304c5073aef5d08ebfa48d7207",
+                "parameters": [
+                    {
+                        "name": "pegawai",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "tahun",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 2027
+                        }
+                    },
+                    {
+                        "name": "bulan",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 3
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "403": {
+                        "description": "Bukan pegawai itu sendiri, atasan langsungnya, atau yang berwenang memberinya tugas"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/kinerja/skp/{skp}/rhk": {
+            "post": {
+                "tags": [
+                    "Kinerja - SKP"
+                ],
+                "summary": "Tambah RHK beserta indikator. teks_rhk disimpan persis (tidak di-trim). SKP yang sudah sesuai kembali ke draf.",
+                "operationId": "0a9157ae9868df476f14be3d04415830",
+                "parameters": [
+                    {
+                        "name": "skp",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "jenis",
+                                    "teks_rhk",
+                                    "indikator"
+                                ],
+                                "properties": {
+                                    "jenis": {
+                                        "type": "string",
+                                        "enum": [
+                                            "utama",
+                                            "tambahan"
+                                        ]
+                                    },
+                                    "teks_rhk": {
+                                        "type": "string"
+                                    },
+                                    "rhk_atasan_diintervensi": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "indikator": {
+                                        "type": "array",
+                                        "items": {
+                                            "required": [
+                                                "aspek",
+                                                "teks_indikator",
+                                                "target"
+                                            ],
+                                            "properties": {
+                                                "aspek": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "kuantitas",
+                                                        "kualitas",
+                                                        "waktu"
+                                                    ]
+                                                },
+                                                "teks_indikator": {
+                                                    "type": "string"
+                                                },
+                                                "target": {
+                                                    "type": "string",
+                                                    "example": "12 dokumen"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Dibuat"
+                    },
+                    "422": {
+                        "description": "Validasi gagal"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/kinerja/rhk/{rhk}": {
+            "put": {
+                "tags": [
+                    "Kinerja - SKP"
+                ],
+                "summary": "Ubah RHK. Daftar indikator dikirim lengkap dan menggantikan yang lama.",
+                "operationId": "90381168421a2a2371af703c0cec4d1f",
+                "parameters": [
+                    {
+                        "name": "rhk",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Kinerja - SKP"
+                ],
+                "summary": "Hapus RHK beserta indikator dan rencana aksinya; urutan RHK lain dinomori ulang",
+                "operationId": "7e61df99e27b6174b0bef42e3fbda3e8",
+                "parameters": [
+                    {
+                        "name": "rhk",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/kinerja/rhk/{rhk}/pindah/{arah}": {
+            "post": {
+                "tags": [
+                    "Kinerja - SKP"
+                ],
+                "summary": "Pindahkan urutan RHK satu langkah",
+                "operationId": "308a69da33c92c4b1ddd530a8ae0fdff",
+                "parameters": [
+                    {
+                        "name": "rhk",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "arah",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "naik",
+                                "turun"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/kinerja/skp": {
+            "get": {
+                "tags": [
+                    "Kinerja - SKP"
+                ],
+                "summary": "Daftar SKP milik user login (semua tahun dan versi)",
+                "operationId": "0fcdc126324a21ed0b76af0cf5c13280",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "403": {
+                        "description": "Bukan pegawai ASN"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Kinerja - SKP"
+                ],
+                "summary": "Catat SKP tahunan. Pejabat penilai otomatis = atasan langsung. Satu SKP aktif per tahun.",
+                "operationId": "f9e899831e349ede3a5d7ac30bdbba56",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "tahun"
+                                ],
+                                "properties": {
+                                    "tahun": {
+                                        "type": "integer",
+                                        "example": 2027
+                                    },
+                                    "periode_mulai": {
+                                        "type": "string",
+                                        "format": "date",
+                                        "example": "2027-01-01"
+                                    },
+                                    "periode_selesai": {
+                                        "type": "string",
+                                        "format": "date",
+                                        "example": "2027-12-31"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Dibuat"
+                    },
+                    "422": {
+                        "description": "Validasi gagal / SKP tahun itu sudah ada / atasan langsung belum tercatat"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/kinerja/skp/{skp}": {
+            "get": {
+                "tags": [
+                    "Kinerja - SKP"
+                ],
+                "summary": "Detail SKP beserta RHK, indikator, ekspektasi perilaku, dan rencana aksi bulan tertentu",
+                "operationId": "1c5d17f56ab0c1062d393a351b0a8d48",
+                "parameters": [
+                    {
+                        "name": "skp",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "bulan",
+                        "in": "query",
+                        "description": "Bulan rencana aksi (1-12). Tanpa parameter: semua bulan",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "403": {
+                        "description": "Bukan pemilik, pejabat penilai, pimpinan, atau admin"
+                    },
+                    "404": {
+                        "description": "Tidak ditemukan"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Kinerja - SKP"
+                ],
+                "summary": "Ubah periode SKP. SKP yang sudah sesuai e-Kinerja kembali ke draf.",
+                "operationId": "c8787d6f07a0b4b5714d0ec70eae4a0c",
+                "parameters": [
+                    {
+                        "name": "skp",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "periode_mulai",
+                                    "periode_selesai"
+                                ],
+                                "properties": {
+                                    "periode_mulai": {
+                                        "type": "string",
+                                        "format": "date"
+                                    },
+                                    "periode_selesai": {
+                                        "type": "string",
+                                        "format": "date"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "422": {
+                        "description": "Validasi gagal"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/kinerja/skp/{skp}/ekspektasi-perilaku": {
+            "put": {
+                "tags": [
+                    "Kinerja - SKP"
+                ],
+                "summary": "Simpan ekspektasi khusus pimpinan per aspek BerAKHLAK. Nilai null/kosong menghapus aspek itu.",
+                "operationId": "6cfec823db6d006d7826ce1fcc701d95",
+                "parameters": [
+                    {
+                        "name": "skp",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "ekspektasi"
+                                ],
+                                "properties": {
+                                    "ekspektasi": {
+                                        "type": "object",
+                                        "example": {
+                                            "kolaboratif": "Aktif berkoordinasi lintas bidang",
+                                            "loyal": null
+                                        }
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/kinerja/skp/{skp}/versi-baru": {
+            "post": {
+                "tags": [
+                    "Kinerja - SKP"
+                ],
+                "summary": "Buat SKP versi baru (mutasi/perubahan jabatan): RHK disalin, versi lama dinonaktifkan",
+                "operationId": "891fd56a3dcf3c065aff3f3f518d15e3",
+                "parameters": [
+                    {
+                        "name": "skp",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Dibuat"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/kinerja/skp/{skp}/periksa": {
+            "post": {
+                "tags": [
+                    "Kinerja - SKP"
+                ],
+                "summary": "Pejabat penilai menandai SKP sesuai e-Kinerja atau mengembalikannya ke draf",
+                "operationId": "c3d4ce1d0819e1648f00af3157315325",
+                "parameters": [
+                    {
+                        "name": "skp",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "hasil"
+                                ],
+                                "properties": {
+                                    "hasil": {
+                                        "type": "string",
+                                        "enum": [
+                                            "sesuai",
+                                            "draf"
+                                        ]
+                                    },
+                                    "catatan": {
+                                        "description": "Wajib bila hasil = draf",
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "403": {
+                        "description": "Bukan pejabat penilai SKP ini"
+                    },
+                    "422": {
+                        "description": "Catatan kosong / SKP belum punya RHK"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/kinerja/skp-bawahan": {
+            "get": {
+                "tags": [
+                    "Kinerja - SKP"
+                ],
+                "summary": "Bawahan ASN langsung beserta SKP aktif dan statusnya",
+                "operationId": "5eadc4a5347eb80572ed1fab007e567a",
+                "parameters": [
+                    {
+                        "name": "tahun",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "example": 2027
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "403": {
+                        "description": "Tidak punya bawahan ASN"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/penugasan": {
             "get": {
                 "tags": [
@@ -3222,6 +3987,10 @@
         }
     },
     "tags": [
+        {
+            "name": "Kinerja - SKP",
+            "description": "Salinan SKP pegawai ASN dari e-Kinerja BKN: SKP, RHK, indikator, ekspektasi perilaku, rencana aksi bulanan. Tanggal dalam WIT dengan offset (+09:00)."
+        },
         {
             "name": "Penugasan",
             "description": "API Penugasan. Status: pending, proses, revisi, terlambat, selesai, ditolak. Nilai akhir = (bobot_persen x realisasi_persen / 100) x (1 - persentase_terlambat / 100)."

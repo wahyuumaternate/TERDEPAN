@@ -160,6 +160,33 @@
              </a>
          </li><!-- End Penugasan Nav -->
 
+         <!-- Kinerja (SKP & penilaian) — PRD docs/05-prd_pengembangan_kinerja.md -->
+         @if (\Route::has('kinerja.skp.index'))
+             @php
+                 // Detail SKP milik orang lain (bawahan) menyorot "SKP Bawahan", bukan "SKP Saya".
+                 $skpDibuka = request()->route('skp');
+                 $membukaSkpOrangLain = $skpDibuka instanceof \Modules\Penugasan\Models\Skp && $skpDibuka->pegawai_id !== auth()->id();
+                 $menuSkpSayaAktif = (Request::is('kinerja/skp') || Request::is('kinerja/skp/*')) && ! $membukaSkpOrangLain;
+                 $menuSkpBawahanAktif = Request::is('kinerja/skp-bawahan*') || $membukaSkpOrangLain;
+             @endphp
+             @can('viewAny', \Modules\Penugasan\Models\Skp::class)
+                 <li class="nav-item">
+                     <a href="{{ route('kinerja.skp.index') }}"
+                         class="nav-link {{ $menuSkpSayaAktif ? '' : 'collapsed' }}">
+                         <i class="bi bi-journal-text"></i><span>SKP Saya</span>
+                     </a>
+                 </li>
+             @endcan
+             @can('lihatSkpBawahan', \Modules\Penugasan\Models\Skp::class)
+                 <li class="nav-item">
+                     <a href="{{ route('kinerja.skp-bawahan.index') }}"
+                         class="nav-link {{ $menuSkpBawahanAktif ? '' : 'collapsed' }}">
+                         <i class="bi bi-people"></i><span>SKP Bawahan</span>
+                     </a>
+                 </li>
+             @endcan
+         @endif
+
          <!-- Master Data -->
          @if ($canAccessMasterDataPegawai)
              <li class="nav-heading">Master Data</li>

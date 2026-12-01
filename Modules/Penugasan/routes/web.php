@@ -4,6 +4,10 @@ use Illuminate\Support\Facades\Route;
 use Modules\Penugasan\Http\Controllers\Api\PushSubscriptionController;
 use Modules\Penugasan\Http\Controllers\ApiController;
 use Modules\Penugasan\Http\Controllers\DashboardController;
+use Modules\Penugasan\Http\Controllers\Kinerja\RencanaAksiController;
+use Modules\Penugasan\Http\Controllers\Kinerja\RhkController;
+use Modules\Penugasan\Http\Controllers\Kinerja\SkpBawahanController;
+use Modules\Penugasan\Http\Controllers\Kinerja\SkpController;
 use Modules\Penugasan\Http\Controllers\PenugasanController;
 use Modules\Penugasan\Http\Controllers\TeamController;
 
@@ -93,4 +97,35 @@ Route::middleware(['auth', 'must_change_password'])->prefix('penugasan')->name('
     Route::post('/{id}/upload-bukti', [PenugasanController::class, 'uploadBukti'])->name('upload-bukti');
     Route::delete('/{id}/upload-bukti/{fileId}', [PenugasanController::class, 'hapusBukti'])->name('hapus-bukti');
     Route::post('/{id}/update-progress', [PenugasanController::class, 'updateProgress'])->name('update-progress');
+});
+
+/*
+|--------------------------------------------------------------------------
+| Web Routes - Pengelolaan Kinerja (PRD docs/05-prd_pengembangan_kinerja.md)
+|--------------------------------------------------------------------------
+| Rute RHK dan rencana aksi sengaja datar (/kinerja/rhk/{rhk}, /kinerja/rencana-aksi/{id})
+| alih-alih bersarang di bawah SKP: hak akses selalu dicek lewat SKP induknya di controller.
+*/
+Route::middleware(['auth', 'must_change_password'])->prefix('kinerja')->name('kinerja.')->group(function () {
+    // E1 — SKP, RHK, rencana aksi
+    Route::get('/skp', [SkpController::class, 'index'])->name('skp.index');
+    Route::post('/skp', [SkpController::class, 'store'])->name('skp.store');
+    Route::get('/skp/{skp}', [SkpController::class, 'show'])->name('skp.show');
+    Route::put('/skp/{skp}', [SkpController::class, 'update'])->name('skp.update');
+    Route::put('/skp/{skp}/ekspektasi-perilaku', [SkpController::class, 'simpanEkspektasi'])->name('skp.ekspektasi-perilaku');
+    Route::post('/skp/{skp}/versi-baru', [SkpController::class, 'versiBaru'])->name('skp.versi-baru');
+    Route::post('/skp/{skp}/periksa', [SkpBawahanController::class, 'periksa'])->name('skp.periksa');
+    Route::post('/skp/{skp}/rhk', [RhkController::class, 'store'])->name('rhk.store');
+    Route::post('/skp/{skp}/rencana-aksi/salin', [RencanaAksiController::class, 'salin'])->name('rencana-aksi.salin');
+
+    Route::put('/rhk/{rhk}', [RhkController::class, 'update'])->name('rhk.update');
+    Route::delete('/rhk/{rhk}', [RhkController::class, 'destroy'])->name('rhk.destroy');
+    Route::post('/rhk/{rhk}/pindah/{arah}', [RhkController::class, 'pindah'])->whereIn('arah', ['naik', 'turun'])->name('rhk.pindah');
+    Route::post('/rhk/{rhk}/rencana-aksi', [RencanaAksiController::class, 'store'])->name('rencana-aksi.store');
+
+    Route::put('/rencana-aksi/{rencanaAksi}', [RencanaAksiController::class, 'update'])->name('rencana-aksi.update');
+    Route::delete('/rencana-aksi/{rencanaAksi}', [RencanaAksiController::class, 'destroy'])->name('rencana-aksi.destroy');
+
+    Route::get('/skp-bawahan', [SkpBawahanController::class, 'index'])->name('skp-bawahan.index');
+    Route::get('/pegawai/{pegawai}/rencana-aksi', [RencanaAksiController::class, 'untukPegawai'])->name('pegawai.rencana-aksi');
 });
