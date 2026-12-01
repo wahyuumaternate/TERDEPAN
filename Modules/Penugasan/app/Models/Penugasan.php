@@ -16,10 +16,16 @@ use Illuminate\Support\Str;
 use Modules\Penugasan\Database\Factories\PenugasanFactory;
 use Modules\Penugasan\Enums\KetepatanWaktu;
 use Modules\Penugasan\Enums\RatingEkspektasi;
+use Modules\Penugasan\Services\PeriodeKinerja;
 
 class Penugasan extends Model
 {
     use HasFactory, SerializesDatesWithOffset, SoftDeletes;
+
+    /**
+     * @var array<string, bool>
+     */
+    private array $cachePeriodeTerkunci = [];
 
     protected static function newFactory(): PenugasanFactory
     {
@@ -284,12 +290,33 @@ class Penugasan extends Model
     }
 
     /**
-     * FR-4.7: tugas Diterima atau Tidak Diterima tidak bisa diubah lagi. Penguncian periode
-     * ditambahkan di E6.
+     * FR-4.7: tugas Diterima atau Tidak Diterima tidak bisa diubah lagi; BR-10: begitu pula
+     * tugas pada periode penilaian (bulan deadline) yang sudah dikunci.
      */
     public function terkunci(): bool
     {
-        return $this->sudahDiterima() || $this->status === self::STATUS_TIDAK_DITERIMA;
+        return $this->sudahDiterima() || $this->status === self::STATUS_TIDAK_DITERIMA || $this->periodeTerkunci();
+    }
+
+    /**
+     * Periode penilaian tugas ini (bulan deadline terbaru) sudah dikunci (PRD BR-10).
+     * Disimpan per instance karena dipanggil berulang oleh policy dalam satu request.
+     */
+    public function periodeTerkunci(): bool
+    {
+        if ($this->deadline_terbaru === null || $this->pegawai_id === null) {
+            return false;
+        }
+
+        $periodeKinerja = app(PeriodeKinerja::class);
+        $periode = $periodeKinerja->periodeDari($this->deadline_terbaru);
+        $kunci = $this->pegawai_id.'-'.$periode['tahun'].'-'.$periode['bulan'];
+
+        if (! array_key_exists($kunci, $this->cachePeriodeTerkunci)) {
+            $this->cachePeriodeTerkunci[$kunci] = $periodeKinerja->terkunciUntuk($this->pegawai_id, $periode['tahun'], $periode['bulan']);
+        }
+
+        return $this->cachePeriodeTerkunci[$kunci];
     }
 
     public function menungguVerifikasi(): bool

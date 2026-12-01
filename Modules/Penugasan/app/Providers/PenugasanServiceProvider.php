@@ -6,12 +6,16 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
+use Modules\Penugasan\Console\Commands\HitungRekapKinerja;
 use Modules\Penugasan\Console\Commands\KirimReminderDeadlinePenugasan;
+use Modules\Penugasan\Console\Commands\KunciPeriodeKinerja;
 use Modules\Penugasan\Console\Commands\PurgeTugasDitolak;
 use Modules\Penugasan\Console\Commands\TandaiTugasTerlambat;
+use Modules\Penugasan\Models\PenilaianPeriodik;
 use Modules\Penugasan\Models\Penugasan;
 use Modules\Penugasan\Models\Skp;
 use Modules\Penugasan\Models\UmpanBalikPerilaku;
+use Modules\Penugasan\Policies\PenilaianPeriodikPolicy;
 use Modules\Penugasan\Policies\PenugasanPolicy;
 use Modules\Penugasan\Policies\SkpPolicy;
 use Modules\Penugasan\Policies\UmpanBalikPerilakuPolicy;
@@ -49,6 +53,7 @@ class PenugasanServiceProvider extends ServiceProvider
         Gate::policy(Penugasan::class, PenugasanPolicy::class);
         Gate::policy(Skp::class, SkpPolicy::class);
         Gate::policy(UmpanBalikPerilaku::class, UmpanBalikPerilakuPolicy::class);
+        Gate::policy(PenilaianPeriodik::class, PenilaianPeriodikPolicy::class);
     }
 
     /**
@@ -69,6 +74,8 @@ class PenugasanServiceProvider extends ServiceProvider
             TandaiTugasTerlambat::class,
             PurgeTugasDitolak::class,
             KirimReminderDeadlinePenugasan::class,
+            HitungRekapKinerja::class,
+            KunciPeriodeKinerja::class,
         ]);
     }
 
@@ -82,6 +89,8 @@ class PenugasanServiceProvider extends ServiceProvider
             $schedule->command(TandaiTugasTerlambat::class)->everyFiveMinutes()->withoutOverlapping();
             $schedule->command(PurgeTugasDitolak::class)->hourly();
             $schedule->command(KirimReminderDeadlinePenugasan::class)->dailyAt('08:00');
+            $schedule->command(KunciPeriodeKinerja::class)->dailyAt('00:10')->withoutOverlapping();
+            $schedule->command(HitungRekapKinerja::class)->dailyAt('01:00')->withoutOverlapping();
         });
     }
 

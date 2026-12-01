@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\Penugasan\Jobs\HitungRekapPegawaiJob;
 use Modules\Penugasan\Models\RencanaAksi;
 use Modules\Penugasan\Models\Rhk;
 use Modules\Penugasan\Models\Skp;
@@ -28,13 +29,17 @@ class RencanaAksiService
 
         $this->pastikanBisaDiubah($skp, $bulan);
 
-        return $rhk->rencanaAksi()->create([
+        $rencanaAksi = $rhk->rencanaAksi()->create([
             'tahun' => $skp->tahun,
             'bulan' => $bulan,
             'uraian' => $data['uraian'],
             'target_kuantitas' => $data['target_kuantitas'] ?? null,
             'satuan' => $data['satuan'] ?? null,
         ]);
+
+        HitungRekapPegawaiJob::dispatch($skp->pegawai_id, $skp->tahun, $bulan);
+
+        return $rencanaAksi;
     }
 
     /**
@@ -64,6 +69,8 @@ class RencanaAksiService
         }
 
         $rencanaAksi->delete();
+
+        HitungRekapPegawaiJob::dispatch($rencanaAksi->rhk->skp->pegawai_id, $rencanaAksi->tahun, $rencanaAksi->bulan);
     }
 
     /**

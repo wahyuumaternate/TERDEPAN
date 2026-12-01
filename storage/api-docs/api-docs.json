@@ -15,6 +15,436 @@
         }
     ],
     "paths": {
+        "/kinerja/penilaian": {
+            "get": {
+                "tags": [
+                    "Kinerja - Penilaian Periodik"
+                ],
+                "summary": "Bawahan ASN langsung beserta rekap, rekomendasi, status perilaku, dan status penetapan untuk satu bulan",
+                "operationId": "383dbcb105d38c2221d82417409fa5d3",
+                "parameters": [
+                    {
+                        "name": "tahun",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 2027
+                        }
+                    },
+                    {
+                        "name": "bulan",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 3
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "403": {
+                        "description": "Tidak punya bawahan ASN"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/kinerja/penilaian/{pegawai}/{tahun}/{bulan}": {
+            "get": {
+                "tags": [
+                    "Kinerja - Penilaian Periodik"
+                ],
+                "summary": "Detail penilaian: rekap, rekomendasi + alasan, tugas per RHK dengan verifikasi (termasuk dari pemberi tugas lain), umpan balik RHK & perilaku",
+                "operationId": "c9ecaa96b317ddf738d9621cd0cd50fc",
+                "parameters": [
+                    {
+                        "name": "pegawai",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "tahun",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "bulan",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "403": {
+                        "description": "Bukan penilai/pimpinan/admin; pegawai sendiri sebelum ditetapkan"
+                    },
+                    "404": {
+                        "description": "Pegawai bukan ASN yang dinilai"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/kinerja/penilaian/{pegawai}/{tahun}/{bulan}/umpan-balik-rhk": {
+            "put": {
+                "tags": [
+                    "Kinerja - Penilaian Periodik"
+                ],
+                "summary": "Simpan umpan balik hasil kerja per RHK (key = id RHK SKP aktif). Nilai kosong menghapus.",
+                "operationId": "38cb348f0065a1322d1280d0b3df82bc",
+                "parameters": [
+                    {
+                        "name": "pegawai",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "tahun",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "bulan",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "umpan_balik_rhk"
+                                ],
+                                "properties": {
+                                    "umpan_balik_rhk": {
+                                        "type": "object",
+                                        "example": {
+                                            "9d1c…-uuid": "Dokumen tersusun lengkap dan tepat waktu."
+                                        }
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Tersimpan"
+                    },
+                    "403": {
+                        "description": "Bukan pejabat penilai / periode dikunci"
+                    },
+                    "422": {
+                        "description": "RHK bukan milik SKP aktif pegawai"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/kinerja/penilaian/{pegawai}/{tahun}/{bulan}/tetapkan": {
+            "post": {
+                "tags": [
+                    "Kinerja - Penilaian Periodik"
+                ],
+                "summary": "Tetapkan/ubah rating hasil kerja. Rating perilaku diambil dari umpan balik perilaku; predikat dihitung dari kuadran.",
+                "operationId": "e3d1457354d540bb2f7e4e8ab53c0681",
+                "parameters": [
+                    {
+                        "name": "pegawai",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "tahun",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "bulan",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "rating_hasil_kerja"
+                                ],
+                                "properties": {
+                                    "rating_hasil_kerja": {
+                                        "type": "string",
+                                        "enum": [
+                                            "di_bawah_ekspektasi",
+                                            "sesuai_ekspektasi",
+                                            "di_atas_ekspektasi"
+                                        ]
+                                    },
+                                    "alasan_penyesuaian": {
+                                        "description": "Wajib bila berbeda dari rekomendasi",
+                                        "type": "string"
+                                    },
+                                    "umpan_balik_rhk": {
+                                        "type": "object"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Ditetapkan"
+                    },
+                    "403": {
+                        "description": "Bukan pejabat penilai (atasan langsung) / periode dikunci"
+                    },
+                    "422": {
+                        "description": "Rating perilaku belum ada / alasan kosong padahal berbeda dari rekomendasi / bulan mendatang"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/kinerja/penilaian/{pegawai}/{tahun}/{bulan}/buka-kunci": {
+            "post": {
+                "tags": [
+                    "Kinerja - Penilaian Periodik"
+                ],
+                "summary": "Admin membuka kunci penilaian (alasan wajib, tercatat di jejak audit)",
+                "operationId": "60fd6d8a1bd786281ae99c00e372e1bd",
+                "parameters": [
+                    {
+                        "name": "pegawai",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "tahun",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "bulan",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "alasan"
+                                ],
+                                "properties": {
+                                    "alasan": {
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Kunci dibuka"
+                    },
+                    "403": {
+                        "description": "Bukan admin / penilaian tidak dikunci"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/kinerja/penilaian-saya": {
+            "get": {
+                "tags": [
+                    "Kinerja - Penilaian Periodik"
+                ],
+                "summary": "Penilaian milik user login per bulan; angka & rating hanya untuk bulan yang sudah ditetapkan",
+                "operationId": "4967dd3eb25fe0bc25ece46310e5b738",
+                "parameters": [
+                    {
+                        "name": "tahun",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/kinerja/rekap-pimpinan": {
+            "get": {
+                "tags": [
+                    "Kinerja - Penilaian Periodik"
+                ],
+                "summary": "Sebaran predikat per bidang, penetapan tepat waktu, sebaran kualitas per penilai. Kabid hanya bidangnya.",
+                "operationId": "c9c032a0f0e1353506fba2c8d40a0e37",
+                "parameters": [
+                    {
+                        "name": "tahun",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "bulan",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "403": {
+                        "description": "Bukan Kaban/Sekban/Kabid/Admin"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/kinerja/penilaian/{pegawai}/{tahun}/triwulan/{triwulan}": {
+            "get": {
+                "tags": [
+                    "Kinerja - Penilaian Periodik"
+                ],
+                "summary": "Rekap triwulan (jumlah tiga bulan) beserta rekomendasi BR-5 atas totalnya",
+                "operationId": "6bbd3a07e1825a728aa383becf758dea",
+                "parameters": [
+                    {
+                        "name": "pegawai",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "tahun",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "triwulan",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 4,
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "403": {
+                        "description": "Bukan penilai/pimpinan/admin"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/kinerja/rhk/{rhk}/rencana-aksi": {
             "post": {
                 "tags": [
@@ -4583,6 +5013,10 @@
         }
     },
     "tags": [
+        {
+            "name": "Kinerja - Penilaian Periodik",
+            "description": "Rekap bulanan, rekomendasi rating hasil kerja (BR-5), umpan balik per RHK, penetapan rating & predikat oleh pejabat penilai, kunci periode. Selama SOP belum berlaku data berlabel uji_coba."
+        },
         {
             "name": "Kinerja - SKP",
             "description": "Salinan SKP pegawai ASN dari e-Kinerja BKN: SKP, RHK, indikator, ekspektasi perilaku, rencana aksi bulanan. Tanggal dalam WIT dengan offset (+09:00)."

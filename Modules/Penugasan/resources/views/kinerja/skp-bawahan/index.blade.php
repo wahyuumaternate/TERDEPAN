@@ -86,7 +86,8 @@
                                     <td>
                                         @php $perilaku = $perilakuBulanIni->get($pegawai->id); @endphp
                                         @if ($perilaku?->rating_perilaku)
-                                            <span class="badge bg-success-subtle text-success-emphasis"><i class="bi bi-check2 me-1"></i>{{ $perilaku->rating_perilaku->label() }}</span>
+                                            @php $warnaPerilaku = ['di_bawah_ekspektasi' => 'danger', 'sesuai_ekspektasi' => 'primary', 'di_atas_ekspektasi' => 'success'][$perilaku->rating_perilaku->value]; @endphp
+                                            <span class="badge bg-{{ $warnaPerilaku }}-subtle text-{{ $warnaPerilaku }}-emphasis"><i class="bi bi-check2 me-1"></i>{{ $perilaku->rating_perilaku->label() }}</span>
                                         @elseif ($perilaku)
                                             <span class="badge bg-warning-subtle text-warning-emphasis">Rating belum dipilih</span>
                                         @else

@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Modules\Penugasan\Http\Controllers\Api\Kinerja\PenilaianController as KinerjaPenilaianController;
 use Modules\Penugasan\Http\Controllers\Api\Kinerja\RencanaAksiController as KinerjaRencanaAksiController;
 use Modules\Penugasan\Http\Controllers\Api\Kinerja\RhkController as KinerjaRhkController;
 use Modules\Penugasan\Http\Controllers\Api\Kinerja\SkpController as KinerjaSkpController;
@@ -71,4 +72,19 @@ Route::middleware(['auth:sanctum'])->prefix('v1/kinerja')->name('api.kinerja.')-
         ->where(['tahun' => '20[0-9]{2}', 'bulan' => '[1-9]|1[0-2]'])->name('penilaian.perilaku.show');
     Route::put('penilaian/{pegawai}/{tahun}/{bulan}/perilaku', [KinerjaUmpanBalikPerilakuController::class, 'update'])
         ->where(['tahun' => '20[0-9]{2}', 'bulan' => '[1-9]|1[0-2]'])->name('penilaian.perilaku.update');
+
+    Route::get('penilaian', [KinerjaPenilaianController::class, 'index'])->name('penilaian.index');
+    Route::get('penilaian-saya', [KinerjaPenilaianController::class, 'saya'])->name('penilaian-saya');
+    Route::get('rekap-pimpinan', [KinerjaPenilaianController::class, 'rekapPimpinan'])->name('rekap-pimpinan');
+    Route::get('penilaian/{pegawai}/{tahun}/triwulan/{triwulan}', [KinerjaPenilaianController::class, 'triwulan'])
+        ->where(['tahun' => '20[0-9]{2}', 'triwulan' => '[1-4]'])->name('penilaian.triwulan');
+    Route::prefix('penilaian/{pegawai}/{tahun}/{bulan}')
+        ->where(['tahun' => '20[0-9]{2}', 'bulan' => '[1-9]|1[0-2]'])
+        ->name('penilaian.')
+        ->group(function () {
+            Route::get('/', [KinerjaPenilaianController::class, 'show'])->name('show');
+            Route::put('umpan-balik-rhk', [KinerjaPenilaianController::class, 'simpanUmpanBalikRhk'])->name('umpan-balik-rhk');
+            Route::post('tetapkan', [KinerjaPenilaianController::class, 'tetapkan'])->name('tetapkan');
+            Route::post('buka-kunci', [KinerjaPenilaianController::class, 'bukaKunci'])->name('buka-kunci');
+        });
 });

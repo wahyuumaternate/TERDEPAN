@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Modules\Penugasan\Models\HistoriRevisi;
+use Modules\Penugasan\Models\PenilaianPeriodik;
 use Modules\Penugasan\Models\Penugasan;
 use Modules\Penugasan\Models\Progress;
 use Modules\Penugasan\Models\RencanaAksi;
@@ -57,6 +58,7 @@ class AppServiceProvider extends ServiceProvider
             'kinerja_rhk' => Rhk::class,
             'kinerja_rencana_aksi' => RencanaAksi::class,
             'kinerja_verifikasi' => Verifikasi::class,
+            'kinerja_penilaian_periodik' => PenilaianPeriodik::class,
             'td_folder' => TdFolder::class,
             'td_file' => TdFile::class,
         ]);

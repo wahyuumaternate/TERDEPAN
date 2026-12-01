@@ -4,6 +4,9 @@ use Illuminate\Support\Facades\Route;
 use Modules\Penugasan\Http\Controllers\Api\PushSubscriptionController;
 use Modules\Penugasan\Http\Controllers\ApiController;
 use Modules\Penugasan\Http\Controllers\DashboardController;
+use Modules\Penugasan\Http\Controllers\Kinerja\PenilaianBawahanController;
+use Modules\Penugasan\Http\Controllers\Kinerja\PenilaianSayaController;
+use Modules\Penugasan\Http\Controllers\Kinerja\RekapPimpinanController;
 use Modules\Penugasan\Http\Controllers\Kinerja\RencanaAksiController;
 use Modules\Penugasan\Http\Controllers\Kinerja\RhkController;
 use Modules\Penugasan\Http\Controllers\Kinerja\SkpBawahanController;
@@ -142,4 +145,18 @@ Route::middleware(['auth', 'must_change_password'])->prefix('kinerja')->name('ki
             Route::get('/', [UmpanBalikPerilakuController::class, 'show'])->name('show');
             Route::put('/', [UmpanBalikPerilakuController::class, 'update'])->name('update');
         });
+
+    // E6 — penilaian periodik
+    Route::get('/penilaian', [PenilaianBawahanController::class, 'index'])->name('penilaian.index');
+    Route::prefix('/penilaian/{pegawai}/{tahun}/{bulan}')
+        ->where(['tahun' => '20[0-9]{2}', 'bulan' => '[1-9]|1[0-2]'])
+        ->name('penilaian.')
+        ->group(function () {
+            Route::get('/', [PenilaianBawahanController::class, 'show'])->name('show');
+            Route::put('/umpan-balik-rhk', [PenilaianBawahanController::class, 'simpanUmpanBalikRhk'])->name('umpan-balik-rhk');
+            Route::post('/tetapkan', [PenilaianBawahanController::class, 'tetapkan'])->name('tetapkan');
+            Route::post('/buka-kunci', [PenilaianBawahanController::class, 'bukaKunci'])->name('buka-kunci');
+        });
+    Route::get('/penilaian-saya', [PenilaianSayaController::class, 'index'])->name('penilaian-saya.index');
+    Route::get('/rekap-pimpinan', [RekapPimpinanController::class, 'index'])->name('rekap-pimpinan.index');
 });

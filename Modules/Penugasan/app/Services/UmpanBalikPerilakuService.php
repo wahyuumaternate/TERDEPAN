@@ -16,6 +16,8 @@ use Modules\Penugasan\Models\UmpanBalikPerilaku;
  */
 class UmpanBalikPerilakuService
 {
+    public function __construct(private readonly PenilaianPeriodikService $penilaian) {}
+
     /**
      * Umpan balik pegawai untuk satu bulan; model baru (belum tersimpan) bila belum pernah diisi.
      */
@@ -68,6 +70,8 @@ class UmpanBalikPerilakuService
             }
 
             $umpanBalik->touch();
+
+            $this->penilaian->sinkronkanRatingPerilaku($pegawai, $tahun, $bulan, $umpanBalik->rating_perilaku, $penilai);
 
             return $umpanBalik;
         });

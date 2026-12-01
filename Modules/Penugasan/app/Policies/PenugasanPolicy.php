@@ -173,6 +173,7 @@ class PenugasanPolicy
     {
         return $user->id === $tugas->pemberi_tugas_id
             && $tugas->menungguVerifikasi()
+            && ! $tugas->periodeTerkunci()
             && ($tugas->mode_grup !== Penugasan::MODE_GRUP_KOLEKTIF || $tugas->is_koordinator);
     }
 

@@ -24,7 +24,9 @@ class SimpanUmpanBalikPerilakuRequest extends FormRequest
     {
         $pegawai = $this->route('pegawai');
 
-        return $pegawai instanceof User && $this->user()->can('kelola', [UmpanBalikPerilaku::class, $pegawai]);
+        return $pegawai instanceof User && $this->user()->can('kelola', [
+            UmpanBalikPerilaku::class, $pegawai, (int) $this->route('tahun'), (int) $this->route('bulan'),
+        ]);
     }
 
     protected function prepareForValidation(): void

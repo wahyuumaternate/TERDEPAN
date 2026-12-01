@@ -50,7 +50,7 @@ class UmpanBalikPerilakuController extends ApiKinerjaController
 
     public function show(User $pegawai, int $tahun, int $bulan): JsonResponse
     {
-        $this->authorize('view', [UmpanBalikPerilaku::class, $pegawai]);
+        $this->authorize('view', [UmpanBalikPerilaku::class, $pegawai, $tahun, $bulan]);
 
         return $this->respon($this->service->susun($pegawai, $tahun, $bulan));
     }

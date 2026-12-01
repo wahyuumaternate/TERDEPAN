@@ -25,7 +25,7 @@ class UmpanBalikPerilakuController extends Controller
 
     public function show(Request $request, User $pegawai, int $tahun, int $bulan): View|JsonResponse
     {
-        $this->authorize('view', [UmpanBalikPerilaku::class, $pegawai]);
+        $this->authorize('view', [UmpanBalikPerilaku::class, $pegawai, $tahun, $bulan]);
 
         $data = $this->service->susun($pegawai, $tahun, $bulan);
 
@@ -41,7 +41,7 @@ class UmpanBalikPerilakuController extends Controller
         return view('penugasan::kinerja.penilaian.perilaku', [
             'pegawai' => $pegawai->loadMissing('profile.jabatan:id,nama'),
             'data' => $data,
-            'bisaKelola' => $user->can('kelola', [UmpanBalikPerilaku::class, $pegawai]),
+            'bisaKelola' => $user->can('kelola', [UmpanBalikPerilaku::class, $pegawai, $tahun, $bulan]),
             'adaBulanBerikutnya' => $berikutnya->lessThanOrEqualTo($sekarang->startOfMonth()),
             'bisaDiisi' => $periode->lessThanOrEqualTo($sekarang->startOfMonth()),
             'sebelumnya' => $periode->subMonthNoOverflow(),

@@ -185,6 +185,30 @@
                      </a>
                  </li>
              @endcan
+             @can('viewOwn', \Modules\Penugasan\Models\PenilaianPeriodik::class)
+                 <li class="nav-item">
+                     <a href="{{ route('kinerja.penilaian-saya.index') }}"
+                         class="nav-link {{ Request::is('kinerja/penilaian-saya*') || (request()->route('pegawai')?->id === auth()->id() && Request::is('kinerja/penilaian/*')) ? '' : 'collapsed' }}">
+                         <i class="bi bi-award"></i><span>Penilaian Saya</span>
+                     </a>
+                 </li>
+             @endcan
+             @can('viewAny', \Modules\Penugasan\Models\PenilaianPeriodik::class)
+                 <li class="nav-item">
+                     <a href="{{ route('kinerja.penilaian.index') }}"
+                         class="nav-link {{ Request::is('kinerja/penilaian') || (Request::is('kinerja/penilaian/*') && request()->route('pegawai')?->id !== auth()->id()) ? '' : 'collapsed' }}">
+                         <i class="bi bi-clipboard-data"></i><span>Penilaian Bawahan</span>
+                     </a>
+                 </li>
+             @endcan
+             @can('lihatRekapPimpinan', \Modules\Penugasan\Models\PenilaianPeriodik::class)
+                 <li class="nav-item">
+                     <a href="{{ route('kinerja.rekap-pimpinan.index') }}"
+                         class="nav-link {{ Request::is('kinerja/rekap-pimpinan*') ? '' : 'collapsed' }}">
+                         <i class="bi bi-bar-chart-line"></i><span>Rekap Pimpinan</span>
+                     </a>
+                 </li>
+             @endcan
          @endif
 
          <!-- Master Data -->

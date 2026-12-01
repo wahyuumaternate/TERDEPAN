@@ -2,9 +2,11 @@
 
 namespace Modules\Penugasan\Services;
 
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use InvalidArgumentException;
+use Modules\Penugasan\Models\PenilaianPeriodik;
 
 /**
  * Aturan periode penilaian bulanan (PRD BR-1, FR-1.6), selalu dalam zona waktu
@@ -69,6 +71,19 @@ class PeriodeKinerja
         [$tahunMulai, $bulanMulai] = array_map('intval', explode('-', (string) config('penugasan.kinerja.berlaku_mulai')));
 
         return ($tahun * 12 + $bulan) >= ($tahunMulai * 12 + $bulanMulai);
+    }
+
+    /**
+     * Periode penilaian pegawai sudah dikunci (BR-10): tugas, verifikasi, umpan balik, dan
+     * penetapan pada periode itu tidak bisa diubah sampai Admin membuka kunci.
+     */
+    public function terkunciUntuk(User|int $pegawai, int $tahun, int $bulan): bool
+    {
+        return PenilaianPeriodik::query()
+            ->where('pegawai_id', $pegawai instanceof User ? $pegawai->id : $pegawai)
+            ->untukPeriode($tahun, $bulan)
+            ->where('status', PenilaianPeriodik::STATUS_DIKUNCI)
+            ->exists();
     }
 
     private function awalBulan(int $tahun, int $bulan): CarbonImmutable

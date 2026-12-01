@@ -15,6 +15,7 @@ use Illuminate\Validation\ValidationException;
 use Modules\Penugasan\Enums\HasilVerifikasi;
 use Modules\Penugasan\Enums\KetepatanWaktu;
 use Modules\Penugasan\Enums\RatingEkspektasi;
+use Modules\Penugasan\Jobs\HitungRekapPegawaiJob;
 use Modules\Penugasan\Models\Penugasan;
 use Modules\Penugasan\Models\PerpanjanganWaktu;
 use Modules\Penugasan\Models\Progress;
@@ -335,8 +336,22 @@ class PenugasanActionService
         ];
         $penugasan->update($update);
         $this->cascadeKeGrup($penugasan, $update);
+        $this->jadwalkanHitungRekap($penugasan);
 
         return $penugasan;
+    }
+
+    /**
+     * PRD FR-6.3: angka rekap atasan diperbarui segera, tidak menunggu jadwal harian.
+     * Untuk grup kolektif, setiap anggota dihitung ulang.
+     */
+    private function jadwalkanHitungRekap(Penugasan $penugasan): void
+    {
+        $daftarTugas = $penugasan->grup_id !== null
+            ? Penugasan::query()->where('grup_id', $penugasan->grup_id)->get()
+            : collect([$penugasan]);
+
+        $daftarTugas->each(fn (Penugasan $tugas) => HitungRekapPegawaiJob::untukPenugasan($tugas));
     }
 
     /**
@@ -433,6 +448,7 @@ class PenugasanActionService
         });
 
         foreach ($tugasTerkait as $tugas) {
+            HitungRekapPegawaiJob::untukPenugasan($tugas->fresh());
             $tugas->pegawai?->notify($hasil === HasilVerifikasi::Revisi
                 ? new PenugasanRevisiNotification($tugas->fresh())
                 : new PenugasanDiverifikasiNotification($tugas->fresh()));
